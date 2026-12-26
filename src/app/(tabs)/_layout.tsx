@@ -1,161 +1,104 @@
-import { Feather } from '@expo/vector-icons';
 import { Tabs, router } from 'expo-router';
-import React from 'react';
-import { Platform, TouchableOpacity, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-import { RealisticGlassBox } from '../../components/RealisticGlassBox';
-import { RealisticGlassButton } from '../../components/RealisticGlassButton';
+import { triggerMediumHaptic, triggerSelectionHaptic } from '../../lib/haptics';
 
-interface CustomTabBarProps {
+interface FloatingTabBarProps {
   state: {
     index: number;
-    routes: { name: string; key: string }[];
+    routes: { key: string; name: string }[];
   };
   navigation: {
     navigate: (name: string) => void;
   };
 }
 
-function SoftRadialGlow({ size = 110, opacity = 0.35, id = 'centerHeroGlow' }: { size?: number; opacity?: number; id?: string }) {
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg height={size} width={size} viewBox={`0 0 ${size} ${size}`}>
-        <Defs>
-          <RadialGradient id={id} cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
-            <Stop offset="0%" stopColor="#E5FF1F" stopOpacity={opacity} />
-            <Stop offset="30%" stopColor="#E5FF1F" stopOpacity={opacity * 0.6} />
-            <Stop offset="65%" stopColor="#E5FF1F" stopOpacity={opacity * 0.2} />
-            <Stop offset="85%" stopColor="#E5FF1F" stopOpacity={opacity * 0.05} />
-            <Stop offset="100%" stopColor="#E5FF1F" stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
-}
+const WEB_BUTTON_RESET =
+  Platform.OS === 'web'
+    ? ({ outlineStyle: 'none', outlineWidth: 0, cursor: 'pointer' } as any)
+    : null;
 
-function CustomGlassTabBar({ state, navigation }: CustomTabBarProps) {
+function FloatingTabBar({ state, navigation }: FloatingTabBarProps) {
   const insets = useSafeAreaInsets();
-  const safeBottom = Platform.OS === 'android'
-    ? Math.max(insets.bottom, 20) + 12
-    : Math.max(insets.bottom, 14) + 8;
-
-  const currentRouteName = state.routes[state.index]?.name;
-  const barWidth = 320;
-  const barHeight = 64;
-  const heroSize = 68;
-  const heroRadius = heroSize / 2;
+  const activeRouteName = state.routes[state.index]?.name;
 
   return (
     <View
-      pointerEvents="box-none"
-      style={{
-        position: 'absolute',
-        bottom: safeBottom,
-        left: 0,
-        right: 0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 50,
-      }}
+      style={[
+        styles.wrapper,
+        {
+          pointerEvents: 'box-none',
+          bottom: Math.max(insets.bottom, 14),
+        },
+      ]}
     >
-      <View style={{ position: 'relative', width: barWidth, height: barHeight, alignItems: 'center', justifyContent: 'center' }}>
-        {/* Floating Translucent Glass Dock Base Bar */}
-        <RealisticGlassBox
-          borderRadius={32}
-          tintColor="rgba(12, 20, 10, 0.48)"
-          showGlint={false}
-          style={{
-            width: barWidth,
-            height: barHeight,
-            shadowColor: '#000000',
-            shadowOffset: { width: 0, height: 10 },
-            shadowOpacity: 0.4,
-            shadowRadius: 20,
+      <View style={styles.pillContainer}>
+        {/* Explore Tab */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => {
+            triggerSelectionHaptic();
+            navigation.navigate('explore');
           }}
-          contentStyle={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            height: barHeight,
-            width: '100%',
-          }}
+          style={[
+            styles.sideButton,
+            activeRouteName === 'explore' ? styles.sideButtonActive : styles.sideButtonInactive,
+            WEB_BUTTON_RESET,
+          ]}
         >
-          {/* Explore Tab (Left Column) */}
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <RealisticGlassButton
-              onPress={() => navigation.navigate('explore')}
-              variant={currentRouteName === 'explore' ? 'lime' : 'glass'}
-              size={44}
-              borderRadius={22}
-              showGlint={false}
-            >
-              <Feather
-                name="compass"
-                size={21}
-                color={currentRouteName === 'explore' ? '#0b1405' : '#ffffff'}
-              />
-            </RealisticGlassButton>
-          </View>
-
-          {/* Reserved Spacer Column in Dock */}
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} />
-
-          {/* Profile Tab (Right Column) */}
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <RealisticGlassButton
-              onPress={() => navigation.navigate('profile')}
-              variant={currentRouteName === 'profile' ? 'lime' : 'glass'}
-              size={44}
-              borderRadius={22}
-              showGlint={false}
-            >
-              <Feather
-                name="user"
-                size={21}
-                color={currentRouteName === 'profile' ? '#0b1405' : '#ffffff'}
-              />
-            </RealisticGlassButton>
-          </View>
-        </RealisticGlassBox>
-
-        {/* Center Overgrown Solid Green Hero Generation Button */}
-        <View
-          pointerEvents="box-none"
-          style={{
-            position: 'absolute',
-            top: (barHeight - heroSize) / 2,
-            left: (barWidth - heroSize) / 2,
-            width: heroSize,
-            height: heroSize,
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 60,
-          }}
-        >
-          <SoftRadialGlow size={108} opacity={0.45} id="centerHeroSoftGlow" />
-          <TouchableOpacity
-            onPress={() => router.navigate('/')}
-            activeOpacity={0.85}
-            style={{
-              width: heroSize,
-              height: heroSize,
-              borderRadius: heroRadius,
-              backgroundColor: '#E5FF1F',
-              borderWidth: 2,
-              borderColor: '#ffffff',
-              alignItems: 'center',
-              justifyContent: 'center',
-              shadowColor: '#E5FF1F',
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.5,
-              shadowRadius: 14,
-            }}
+          <View
+            style={[
+              styles.sideButtonInner,
+              activeRouteName === 'explore' && styles.sideButtonInnerActive,
+            ]}
           >
-            <Feather name="zap" size={28} color="#060e03" />
-          </TouchableOpacity>
-        </View>
+            <Feather
+              name="compass"
+              size={19}
+              color={activeRouteName === 'explore' ? '#0b1405' : '#bababa'}
+            />
+          </View>
+        </TouchableOpacity>
+
+        {/* Center Studio / Generate Action */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            triggerMediumHaptic();
+            router.push('/');
+          }}
+          style={[styles.centerButton, WEB_BUTTON_RESET]}
+        >
+          <Feather name="zap" size={26} color="#0b1405" />
+        </TouchableOpacity>
+
+        {/* Settings Tab */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => {
+            triggerSelectionHaptic();
+            navigation.navigate('settings');
+          }}
+          style={[
+            styles.sideButton,
+            activeRouteName === 'settings' ? styles.sideButtonActive : styles.sideButtonInactive,
+            WEB_BUTTON_RESET,
+          ]}
+        >
+          <View
+            style={[
+              styles.sideButtonInner,
+              activeRouteName === 'settings' && styles.sideButtonInnerActive,
+            ]}
+          >
+            <Feather
+              name="user"
+              size={19}
+              color={activeRouteName === 'settings' ? '#0b1405' : '#bababa'}
+            />
+          </View>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -164,7 +107,7 @@ function CustomGlassTabBar({ state, navigation }: CustomTabBarProps) {
 export default function TabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <CustomGlassTabBar {...props} />}
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
       }}
@@ -183,12 +126,81 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="settings"
         options={{
-          title: 'Profile',
+          title: 'Settings',
         }}
       />
     </Tabs>
   );
 }
 
+const styles = StyleSheet.create({
+  wrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    paddingHorizontal: 20,
+  },
+  pillContainer: {
+    width: '100%',
+    maxWidth: 320,
+    height: 64,
+    borderRadius: 999,
+    backgroundColor: 'rgba(9, 18, 9, 0.90)',
+    borderWidth: 1,
+    borderColor: 'rgba(178, 255, 89, 0.35)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    boxShadow: '0px 16px 40px rgba(0, 0, 0, 0.75), 0px 0px 20px rgba(178, 255, 89, 0.16)',
+    elevation: 12,
+    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(24px)' } as any) : null),
+  },
+  sideButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  sideButtonActive: {
+    backgroundColor: 'rgba(178, 255, 89, 0.22)',
+    borderColor: '#b2ff59',
+    boxShadow: '0px 0px 14px rgba(178, 255, 89, 0.35)',
+  },
+  sideButtonInactive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  sideButtonInner: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sideButtonInnerActive: {
+    backgroundColor: '#b2ff59',
+  },
+  centerButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    overflow: 'hidden',
+    backgroundColor: '#b2ff59',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.40)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 0px 24px rgba(178, 255, 89, 0.60)',
+    elevation: 14,
+  },
+});

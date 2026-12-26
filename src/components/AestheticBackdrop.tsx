@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle, useWindowDimensions, Dimensions } from 'react-native';
+import { View, StyleSheet, ViewStyle, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { NeatGreenGradient } from './NeatGreenGradient';
 
@@ -19,10 +19,9 @@ export function AestheticBackdrop({
   fullWindowAlign = true,
 }: AestheticBackdropProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const screen = Dimensions.get('screen');
 
-  const backdropWidth = Math.max(windowWidth, screen.width);
-  const backdropHeight = Math.max(windowHeight, screen.height) + 120;
+  const backdropWidth = fullWindowAlign && windowWidth > 0 ? windowWidth : '100%';
+  const backdropHeight = fullWindowAlign && windowHeight > 0 ? windowHeight : '100%';
 
   return (
     <View style={[styles.container, style]}>
@@ -31,15 +30,15 @@ export function AestheticBackdrop({
 
       {/* 100% Native-Compatible PNG Film Grain Noise Texture (Grain: 0.2) */}
       {showGrain && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
           <Image
             source={require('../../assets/images/grain_noise.png')}
             style={{
               position: 'absolute',
               top: 0,
               left: 0,
-              width: backdropWidth,
-              height: backdropHeight,
+              width: backdropWidth as any,
+              height: backdropHeight as any,
               opacity: 0.20,
             }}
             contentFit="cover"
@@ -57,6 +56,6 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#070801',
+    backgroundColor: '#050906',
   },
 });

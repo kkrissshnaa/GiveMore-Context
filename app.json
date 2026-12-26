@@ -17,18 +17,7 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "softwareKeyboardLayoutMode": "pan",
-      "statusBar": {
-        "translucent": true,
-        "backgroundColor": "#00000000",
-        "barStyle": "light-content"
-      },
-      "navigationBar": {
-        "visible": "immersive",
-        "backgroundColor": "#00000000",
-        "barStyle": "light-content"
-      }
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "server",
@@ -53,15 +42,7 @@
       "expo-font",
       "expo-image",
       "expo-status-bar",
-      "expo-web-browser",
-      "expo-sharing",
-      [
-        "expo-media-library",
-        {
-          "photosPermission": "Allow GiveMore to save generated images to your photo gallery.",
-          "savePhotosPermission": "Allow GiveMore to save generated images to your photo gallery."
-        }
-      ]
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

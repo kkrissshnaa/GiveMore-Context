@@ -1,47 +1,89 @@
-import { useSession, useUser } from '@clerk/expo';
-import { Feather } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
-import { Image as ExpoImage } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Image,
   Keyboard,
   Platform,
-  ScrollView,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
+  ScrollView,
+  Switch,
+  useWindowDimensions,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as Clipboard from 'expo-clipboard';
+import { useNavigation, useLocalSearchParams } from 'expo-router';
+import { ReferenceCanvasModal, CanvasRegion } from '../components/ReferenceCanvasModal';
 import { AestheticBackdrop } from '../components/AestheticBackdrop';
-import { RealisticGlassBox } from '../components/RealisticGlassBox';
-import { RealisticGlassButton } from '../components/RealisticGlassButton';
-import { CanvasRegion, ReferenceCanvasModal } from '../components/ReferenceCanvasModal';
-import { ShareModal } from '../components/ShareModal';
-import { resolveApiUrl } from '../lib/apiUtils';
+import { saveChat, ChatItem } from '../lib/chatService';
 import { chatEvents } from '../lib/chatEvents';
-import { ChatItem, saveChat } from '../lib/chatService';
-import { publishItemToExplore } from '../lib/exploreService';
-import { downloadAndSaveImage } from '../lib/imageActions';
+import { getSettings, subscribeSettings } from '../lib/settingsService';
+import {
+  setHapticsEnabledCache,
+  triggerLightHaptic,
+  triggerMediumHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from '../lib/haptics';
 
-const HELVETICA_FONT = Platform.select({
-  ios: 'Helvetica',
-  android: 'sans-serif',
-  default: 'Helvetica, Arial, sans-serif',
-});
+function getPreviewMaxWidth(ratio: string, windowWidth: number): number {
+  const availableWidth = Math.max(240, Math.min(windowWidth - 32, 648));
+  switch (ratio) {
+    case '9:16':
+      return Math.min(availableWidth, 320);
+    case '4:5':
+      return Math.min(availableWidth, 420);
+    case '16:9':
+      return Math.min(availableWidth, 648);
+    case '1:1':
+    default:
+      return Math.min(availableWidth, 500);
+  }
+}
 
-const HELVETICA_BOLD = Platform.select({
-  ios: 'Helvetica-Bold',
-  android: 'sans-serif-medium',
-  default: 'Helvetica, Arial, sans-serif',
-});
+const getAspectRatioStyle = (ratio: string) => {
+  switch (ratio) {
+    case '16:9':
+      return { aspectRatio: 16 / 9 };
+    case '4:5':
+      return { aspectRatio: 4 / 5 };
+    case '9:16':
+      return { aspectRatio: 9 / 16 };
+    case '1:1':
+    default:
+      return { aspectRatio: 1 };
+  }
+};
 
-function ImageSkeleton({ aspectRatio }: { aspectRatio: string }) {
+function mapExploreModelToStudio(rawModel?: string): string | null {
+  if (!rawModel) return null;
+  const lower = rawModel.toLowerCase();
+  if (lower.includes('flux')) return 'flux-edit';
+  if (lower.includes('ideogram')) return 'ideogram4';
+  if (lower.includes('krea')) return 'krea2';
+  return null;
+}
+
+async function blobUriToDataUrl(uri: string): Promise<string> {
+  if (Platform.OS !== 'web' || !uri.startsWith('blob:')) return uri;
+  const response = await fetch(uri);
+  const blob = await response.blob();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : uri);
+    reader.onerror = () => reject(new Error('Failed to read selected image'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function ImageSkeleton({ aspectRatio, previewWidth }: { aspectRatio: string; previewWidth: number }) {
   const [pulseAnim] = useState(() => new Animated.Value(0.35));
 
   useEffect(() => {
@@ -63,26 +105,18 @@ function ImageSkeleton({ aspectRatio }: { aspectRatio: string }) {
     return () => animation.stop();
   }, [pulseAnim]);
 
-  const getAspectRatioStyle = (ratio: string) => {
-    switch (ratio) {
-      case '16:9': return { aspectRatio: 16 / 9 };
-      case '4:3': return { aspectRatio: 4 / 3 };
-      case '9:16': return { aspectRatio: 9 / 16 };
-      case '1:1':
-      default:
-        return { aspectRatio: 1 };
-    }
-  };
-
   return (
     <View
-      className="w-full mt-1 rounded-[24px] overflow-hidden bg-white/10 border border-white/20 p-4 justify-between relative shadow-2xl backdrop-blur-xl"
-      style={getAspectRatioStyle(aspectRatio)}
+      className="self-center mt-1 rounded-[24px] overflow-hidden bg-white/10 border border-white/20 p-4 justify-between relative shadow-2xl backdrop-blur-xl"
+      style={[{ width: previewWidth }, getAspectRatioStyle(aspectRatio)]}
     >
       {/* Top skeleton bar */}
       <View className="flex-row items-center justify-between z-10">
         <Animated.View className="h-6 w-28 rounded-full bg-white/20" style={{ opacity: pulseAnim }} />
-        <Animated.View className="h-6 px-3 rounded-full bg-[#b2ff59]/20 border border-[#b2ff59]/50 items-center justify-center" style={{ opacity: pulseAnim }}>
+        <Animated.View
+          className="h-6 px-3 rounded-full bg-[#b2ff59]/20 border border-[#b2ff59]/50 items-center justify-center"
+          style={{ opacity: pulseAnim }}
+        >
           <Text className="text-[10px] font-bold text-[#b2ff59] tracking-widest font-display">GENERATING</Text>
         </Animated.View>
       </View>
@@ -91,14 +125,27 @@ function ImageSkeleton({ aspectRatio }: { aspectRatio: string }) {
       <View className="items-center justify-center my-auto z-10">
         <Animated.View
           className="w-16 h-16 rounded-full bg-[#b2ff59]/20 border border-[#b2ff59]/60 items-center justify-center mb-3 shadow-[0_0_35px_rgba(178,255,89,0.4)]"
-          style={{ opacity: pulseAnim, transform: [{ scale: pulseAnim.interpolate({ inputRange: [0.35, 0.85], outputRange: [0.95, 1.05] }) }] }}
+          style={{
+            opacity: pulseAnim,
+            transform: [
+              {
+                scale: pulseAnim.interpolate({
+                  inputRange: [0.35, 0.85],
+                  outputRange: [0.95, 1.05],
+                }),
+              },
+            ],
+          }}
         >
           <ActivityIndicator size="small" color="#b2ff59" />
         </Animated.View>
-        <Animated.Text className="text-white text-xs font-bold tracking-wider uppercase text-center font-display" style={{ opacity: pulseAnim }}>
+        <Animated.Text
+          className="text-white text-xs font-bold tracking-wider uppercase text-center font-display"
+          style={{ opacity: pulseAnim }}
+        >
           Synthesizing Image...
         </Animated.Text>
-        <Animated.Text className="text-[#E5FF1F] text-[11px] text-center mt-1 font-mono" style={{ opacity: pulseAnim }}>
+        <Animated.Text className="text-[#8a8385] text-[11px] text-center mt-1 font-mono" style={{ opacity: pulseAnim }}>
           Aspect Ratio {aspectRatio}
         </Animated.Text>
       </View>
@@ -110,165 +157,142 @@ function ImageSkeleton({ aspectRatio }: { aspectRatio: string }) {
       </View>
 
       {/* Background pulsing layer */}
-      <Animated.View
-        className="absolute inset-0 bg-[#b2ff59]/5"
-        style={{ opacity: pulseAnim }}
-      />
+      <Animated.View className="absolute inset-0 bg-[#b2ff59]/5" style={{ opacity: pulseAnim }} />
     </View>
   );
 }
 
-const getAspectRatioStyle = (ratio: string) => {
-  switch (ratio) {
-    case '16:9': return { aspectRatio: 16 / 9 };
-    case '4:3': return { aspectRatio: 4 / 3 };
-    case '9:16': return { aspectRatio: 9 / 16 };
-    case '1:1':
-    default:
-      return { aspectRatio: 1 };
-  }
-};
-
 export default function Index() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const searchParams = useLocalSearchParams<{ prompt?: string; model?: string; aspectRatio?: string }>();
+  const { width: windowWidth } = useWindowDimensions();
+  const params = useLocalSearchParams<{ prompt?: string; model?: string }>();
 
-  const { isLoaded: isUserLoaded, isSignedIn } = useUser();
-  const { session } = useSession();
-
-  const resolveModelName = (name?: string) => {
-    if (!name) return 'krea2';
-    const lower = name.toLowerCase();
-    if (lower.includes('flux')) return 'flux-edit';
-    if (lower.includes('ideogram')) return 'ideogram4';
-    if (lower.includes('krea')) return 'krea2';
-    return name;
-  };
-
-  const [prompt, setPrompt] = useState<string>(() => searchParams?.prompt || '');
+  const [prompt, setPrompt] = useState('');
   const [activePrompt, setActivePrompt] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [aspectRatio, setAspectRatio] = useState(() => searchParams?.aspectRatio || '1:1');
+  const [aspectRatio, setAspectRatio] = useState('1:1');
   const [referenceImages, setReferenceImages] = useState<string[]>([]);
-  const [model, setModel] = useState(() => resolveModelName(searchParams?.model));
+  const [model, setModel] = useState('krea2');
   const [quality, setQuality] = useState('Balanced');
   const [expanded, setExpanded] = useState(false);
   const [canvasEnabled, setCanvasEnabled] = useState(false);
   const [canvasModalVisible, setCanvasModalVisible] = useState(false);
   const [canvasRegions, setCanvasRegions] = useState<CanvasRegion[]>([]);
-  const [shareModalVisible, setShareModalVisible] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [autoSave, setAutoSave] = useState(true);
   const [containerHeight, setContainerHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
-  const [currentChatId, setCurrentChatId] = useState<string>(() => `chat_${Date.now()}_${Math.floor(Math.random() * 1000)}`);
+  const [currentChatId, setCurrentChatId] = useState<string>(
+    () => `chat_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+  );
   const [createdAt, setCreatedAt] = useState<string>(() => new Date().toISOString());
-
-  const [actionToast, setActionToast] = useState<string | null>(null);
-  const [downloadingDirect, setDownloadingDirect] = useState(false);
-  const [publishingExplore, setPublishingExplore] = useState(false);
-  const [publishedSuccess, setPublishedSuccess] = useState(false);
-
-  // Sync state if navigation params change dynamically
-  const prevParamsRef = useRef(searchParams);
-  useEffect(() => {
-    if (searchParams && searchParams !== prevParamsRef.current) {
-      prevParamsRef.current = searchParams;
-      queueMicrotask(() => {
-        if (searchParams.prompt !== undefined) {
-          setPrompt(searchParams.prompt);
-        }
-        if (searchParams.model) {
-          setModel(resolveModelName(searchParams.model));
-        }
-        if (searchParams.aspectRatio) {
-          setAspectRatio(searchParams.aspectRatio);
-        }
-      });
-    }
-  }, [searchParams]);
-
-  const handleDirectDownload = async () => {
-    if (!imageUrl) return;
-    setDownloadingDirect(true);
-    try {
-      const res = await downloadAndSaveImage(imageUrl);
-      setActionToast(res.message);
-      setTimeout(() => setActionToast(null), 3500);
-    } catch (err: any) {
-      setActionToast(err?.message || 'Download failed');
-      setTimeout(() => setActionToast(null), 3500);
-    } finally {
-      setDownloadingDirect(false);
-    }
-  };
-
-  const handlePublishToExplore = async () => {
-    if (!imageUrl) return;
-    setPublishingExplore(true);
-    try {
-      await publishItemToExplore({
-        imageUrl,
-        prompt: activePrompt || prompt || 'New generation',
-        model,
-        aspectRatio,
-      });
-      setPublishedSuccess(true);
-      setActionToast('Published to Explore page!');
-      setTimeout(() => {
-        setActionToast(null);
-        setPublishedSuccess(false);
-      }, 4500);
-    } catch {
-      setActionToast('Failed to publish to Explore page.');
-      setTimeout(() => setActionToast(null), 3500);
-    } finally {
-      setPublishingExplore(false);
-    }
-  };
 
   const [keyboardHeightAnim] = useState(() => new Animated.Value(0));
   const abortControllerRef = useRef<AbortController | null>(null);
+  const [prevParamSignature, setPrevParamSignature] = useState<string>('');
 
-  const saveCurrentChatIfNeeded = useCallback(async (overrides?: Partial<ChatItem>) => {
-    const activeCanvasRegions = overrides?.canvasRegions !== undefined
-      ? overrides.canvasRegions
-      : (canvasEnabled ? canvasRegions : []);
-    const p = overrides?.prompt !== undefined ? overrides.prompt : prompt;
-    const ap = overrides?.activePrompt !== undefined ? overrides.activePrompt : activePrompt;
-    const img = overrides?.imageUrl !== undefined ? overrides.imageUrl : imageUrl;
-    const refs = overrides?.referenceImages !== undefined ? overrides.referenceImages : referenceImages;
+  const previewWidth = getPreviewMaxWidth(aspectRatio, windowWidth);
 
-    const hasData = Boolean(
-      (p && p.trim().length > 0) ||
-      ap !== null ||
-      img !== null ||
-      refs.length > 0 ||
-      activeCanvasRegions.length > 0
-    );
-    if (hasData) {
-      const chatToSave: ChatItem = {
-        id: overrides?.id || currentChatId,
-        title: (p || ap || 'New generation').trim().slice(0, 45) || 'Untitled Generation',
-        prompt: p,
-        activePrompt: ap,
-        imageUrl: img,
-        model: overrides?.model || model,
-        aspectRatio: overrides?.aspectRatio || aspectRatio,
-        quality: overrides?.quality || quality,
-        referenceImages: refs,
-        canvasRegions: activeCanvasRegions,
-        createdAt: overrides?.createdAt || createdAt,
-      };
-      await saveChat(chatToSave, async () => (session ? await session.getToken() : null));
-      chatEvents.emitChatSaved();
+  // Sync incoming "Use Prompt" remix params from Explore screen without effect cascading
+  const incomingPrompt = typeof params.prompt === 'string' ? params.prompt : '';
+  const incomingModel = typeof params.model === 'string' ? params.model : '';
+  const paramSignature = incomingPrompt || incomingModel ? `${incomingPrompt}::${incomingModel}` : '';
+  if (paramSignature && prevParamSignature !== paramSignature) {
+    setPrevParamSignature(paramSignature);
+    if (incomingPrompt) {
+      setPrompt(incomingPrompt);
+      setErrorText(null);
     }
-  }, [prompt, activePrompt, imageUrl, referenceImages, canvasRegions, canvasEnabled, model, aspectRatio, quality, currentChatId, createdAt, session]);
+    const mapped = mapExploreModelToStudio(incomingModel);
+    if (mapped) {
+      setModel(mapped);
+    }
+  }
+
+  // Sync user preferences (autoSave, haptics & defaultModel)
+  useEffect(() => {
+    let mounted = true;
+    void getSettings().then((s) => {
+      if (!mounted) return;
+      setAutoSave(s.autoSave);
+      setHapticsEnabledCache(s.haptics);
+      setModel((prev) => prev || s.defaultModel);
+    });
+    const unsub = subscribeSettings((s) => {
+      setAutoSave(s.autoSave);
+      setHapticsEnabledCache(s.haptics);
+    });
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, []);
+
+  const abortActiveGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setLoading(false);
+  }, []);
+
+  const persistChatSnapshot = useCallback(
+    async (overrides?: Partial<ChatItem>) => {
+      if (!autoSave) return;
+      const nextPrompt = overrides?.prompt ?? prompt;
+      const nextActivePrompt = overrides?.activePrompt ?? activePrompt;
+      const nextImageUrl = overrides?.imageUrl ?? imageUrl;
+      const nextRefs = overrides?.referenceImages ?? referenceImages;
+      const nextRegions = overrides?.canvasRegions ?? canvasRegions;
+
+      const hasData = Boolean(
+        (nextPrompt && nextPrompt.trim().length > 0) ||
+          nextActivePrompt !== null ||
+          nextImageUrl !== null ||
+          nextRefs.length > 0 ||
+          nextRegions.length > 0
+      );
+      if (!hasData) return;
+
+      const chatToSave: ChatItem = {
+        id: overrides?.id ?? currentChatId,
+        title:
+          (nextActivePrompt || nextPrompt || 'New generation').trim().slice(0, 45) ||
+          'Untitled Generation',
+        prompt: nextPrompt,
+        activePrompt: nextActivePrompt,
+        imageUrl: nextImageUrl,
+        model: overrides?.model ?? model,
+        aspectRatio: overrides?.aspectRatio ?? aspectRatio,
+        quality: overrides?.quality ?? quality,
+        referenceImages: nextRefs,
+        canvasRegions: nextRegions,
+        createdAt: overrides?.createdAt ?? createdAt,
+      };
+      await saveChat(chatToSave);
+      chatEvents.emitChatSaved();
+    },
+    [
+      autoSave,
+      prompt,
+      activePrompt,
+      imageUrl,
+      referenceImages,
+      canvasRegions,
+      currentChatId,
+      model,
+      aspectRatio,
+      quality,
+      createdAt,
+    ]
+  );
 
   const handleCreateNewChat = useCallback(async () => {
-    await saveCurrentChatIfNeeded();
+    abortActiveGeneration();
+    await persistChatSnapshot();
     const newId = `chat_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     setCurrentChatId(newId);
     setCreatedAt(new Date().toISOString());
@@ -280,42 +304,43 @@ export default function Index() {
     setCanvasRegions([]);
     setCanvasEnabled(false);
     setExpanded(false);
-  }, [saveCurrentChatIfNeeded]);
+  }, [abortActiveGeneration, persistChatSnapshot]);
 
-  const handleLoadChat = useCallback(async (chatItem: ChatItem) => {
-    await saveCurrentChatIfNeeded();
-    setCurrentChatId(chatItem.id);
-    setCreatedAt(chatItem.createdAt || new Date().toISOString());
-    setPrompt(chatItem.prompt || '');
-    setActivePrompt(chatItem.activePrompt || null);
-    setImageUrl(chatItem.imageUrl || null);
-    setModel(chatItem.model || 'krea2');
-    setAspectRatio(chatItem.aspectRatio || '1:1');
-    setQuality(chatItem.quality || 'Balanced');
-    setReferenceImages(chatItem.referenceImages || []);
-    setCanvasRegions(chatItem.canvasRegions || []);
-    setCanvasEnabled((chatItem.canvasRegions || []).length > 0);
-    setErrorText(null);
-    setExpanded(false);
-  }, [saveCurrentChatIfNeeded]);
+  const handleLoadChat = useCallback(
+    async (chatItem: ChatItem) => {
+      abortActiveGeneration();
+      await persistChatSnapshot();
+      setCurrentChatId(chatItem.id);
+      setCreatedAt(chatItem.createdAt || new Date().toISOString());
+      setPrompt(chatItem.prompt || '');
+      setActivePrompt(chatItem.activePrompt || null);
+      setImageUrl(chatItem.imageUrl || null);
+      setModel(chatItem.model || 'krea2');
+      setAspectRatio(chatItem.aspectRatio || '1:1');
+      setQuality(chatItem.quality || 'Balanced');
+      setReferenceImages(chatItem.referenceImages || []);
+      setCanvasRegions(chatItem.canvasRegions || []);
+      setCanvasEnabled((chatItem.canvasRegions || []).length > 0);
+      setErrorText(null);
+      setExpanded(false);
+    },
+    [abortActiveGeneration, persistChatSnapshot]
+  );
 
   useEffect(() => {
     const unsub = chatEvents.subscribe((event) => {
       if (event.type === 'NEW_CHAT') {
-        handleCreateNewChat();
+        void handleCreateNewChat();
       } else if (event.type === 'LOAD_CHAT') {
-        handleLoadChat(event.chat);
+        void handleLoadChat(event.chat);
       }
     });
     return () => unsub();
   }, [handleCreateNewChat, handleLoadChat]);
 
   const stopGeneration = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-    setLoading(false);
+    triggerWarningHaptic();
+    abortActiveGeneration();
     setErrorText('Generation cancelled');
   };
 
@@ -327,7 +352,7 @@ export default function Index() {
       setExpanded(false);
       Animated.timing(keyboardHeightAnim, {
         toValue: e.endCoordinates.height,
-        duration: Platform.OS === 'ios' ? (e.duration || 250) : 150,
+        duration: Platform.OS === 'ios' ? e.duration || 250 : 150,
         useNativeDriver: false,
       }).start();
     });
@@ -335,7 +360,7 @@ export default function Index() {
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
       Animated.timing(keyboardHeightAnim, {
         toValue: 0,
-        duration: Platform.OS === 'ios' ? (e.duration || 250) : 150,
+        duration: Platform.OS === 'ios' ? e.duration || 250 : 150,
         useNativeDriver: false,
       }).start();
     });
@@ -349,25 +374,29 @@ export default function Index() {
   const copyPrompt = async (textToCopy: string | null) => {
     if (!textToCopy) return;
     await Clipboard.setStringAsync(textToCopy);
+    triggerSuccessHaptic();
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const aspectRatios = ['1:1', '4:3', '16:9', '9:16'];
+  const aspectRatios = ['1:1', '4:5', '16:9', '9:16'];
   const models = [
-    { name: 'krea2', short: 'Kr' },
-    { name: 'flux-edit', short: 'Fl' },
-    { name: 'ideogram4', short: 'Id' }
+    { name: 'krea2', short: 'Kr', dotBg: '#b2ff59' },
+    { name: 'flux-edit', short: 'Fl', dotBg: '#b2ff59' },
+    { name: 'ideogram4', short: 'Id', dotBg: '#b2ff59' },
   ];
   const qualities = [
     { name: 'Fast', icon: 'zap' as const },
     { name: 'Balanced', icon: 'sliders' as const },
-    { name: 'Max', icon: 'award' as const }
+    { name: 'Max', icon: 'award' as const },
   ];
   const suggestions = ['Studio product shot', '9:16 kinetic intro', 'Lifestyle scene'];
 
   const pickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
+    if (referenceImages.length >= 2) return;
+    triggerLightHaptic();
+
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
       allowsMultipleSelection: true,
@@ -376,37 +405,50 @@ export default function Index() {
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      const newUris = result.assets.map((asset) => {
-        if (asset.base64) {
-          const mimeType = asset.mimeType || 'image/jpeg';
-          return `data:${mimeType};base64,${asset.base64}`;
-        }
-        return asset.uri;
-      });
+      const remaining = 2 - referenceImages.length;
+      const pickedAssets = result.assets.slice(0, remaining);
+      const newUris = await Promise.all(
+        pickedAssets.map(async (asset) => {
+          if (asset.base64) {
+            const mimeType = asset.mimeType || 'image/jpeg';
+            return `data:${mimeType};base64,${asset.base64}`;
+          }
+          if (asset.uri.startsWith('blob:')) {
+            return blobUriToDataUrl(asset.uri);
+          }
+          return asset.uri;
+        })
+      );
       setReferenceImages((prev) => [...prev, ...newUris].slice(0, 2));
     }
   };
 
   const removeImage = (indexToRemove: number) => {
+    triggerLightHaptic();
     setReferenceImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
-  const generateImage = async () => {
-    if (isUserLoaded && !isSignedIn) {
-      router.push('/(auth)/signin');
-      return;
-    }
-    const effectiveCanvasRegions = canvasEnabled && canvasRegions.length > 0 ? canvasRegions : [];
-    if (canvasEnabled && effectiveCanvasRegions.length === 0) {
-      setCanvasEnabled(false);
-    }
-    if (!prompt.trim() && effectiveCanvasRegions.length === 0) return;
+  const canGenerate =
+    prompt.trim().length > 0 ||
+    canvasRegions.some((r) => r.prompt.trim().length > 0);
 
-    let currentPrompt = prompt.trim();
+  const generateImage = async (overridePrompt?: string) => {
+    const rawPrompt = typeof overridePrompt === 'string' ? overridePrompt : prompt;
+    const currentPrompt = rawPrompt.trim();
+    const hasRegions = canvasRegions.some((r) => r.prompt.trim().length > 0);
+    if (!currentPrompt && !hasRegions) return;
 
-    setActivePrompt(currentPrompt);
+    const displayPrompt =
+      currentPrompt ||
+      canvasRegions
+        .map((r) => r.prompt.trim())
+        .filter(Boolean)
+        .join(' · ');
+
+    setActivePrompt(displayPrompt);
     setPrompt('');
 
+    triggerMediumHaptic();
     Keyboard.dismiss();
     setLoading(true);
     setImageUrl(null);
@@ -418,14 +460,12 @@ export default function Index() {
 
     try {
       const endpointMap: Record<string, string> = {
-        'krea2': '/api/krea2',
+        krea2: '/api/krea2',
         'flux-edit': '/api/flux_edit',
-        'ideogram4': '/api/ideogram4',
+        ideogram4: '/api/ideogram4',
       };
-      const rawUrl = endpointMap[model.toLowerCase()] || '/api/generation';
-      const resolvedUrl = resolveApiUrl(rawUrl);
-
-      const response = await fetch(resolvedUrl, {
+      const url = endpointMap[model.toLowerCase()] || '/api/generation';
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -434,39 +474,36 @@ export default function Index() {
           aspectRatio,
           referenceImage: referenceImages[0] || null,
           referenceImages,
-          canvasRegions: effectiveCanvasRegions,
+          canvasRegions,
           model,
           quality,
         }),
       });
 
-      const data = await response.json();
+      let data: any = null;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(`Unexpected response from server (${response.status})`);
+      }
 
-      if (data.success) {
+      if (response.ok && data?.success && data?.imageUrl) {
+        triggerSuccessHaptic();
         setImageUrl(data.imageUrl);
-        // Persist immediately with the correct newly generated image URL
-        await saveCurrentChatIfNeeded({
+        await persistChatSnapshot({
           prompt: '',
-          activePrompt: currentPrompt,
+          activePrompt: displayPrompt,
           imageUrl: data.imageUrl,
-          referenceImages,
-          canvasRegions: effectiveCanvasRegions,
-          model,
-          aspectRatio,
-          quality,
-          createdAt,
-          id: currentChatId,
         });
       } else {
-        setErrorText(data.error || 'Failed to generate image ');
+        setErrorText(data?.error || `Failed to generate image (${response.status})`);
       }
     } catch (error: any) {
       if (error.name === 'AbortError') {
-        console.log('Generation request aborted by user');
-        setErrorText('Generation stopped');
+        setErrorText('Generation cancelled');
       } else {
-        console.error("Network error:", error);
-        setErrorText(error.message || "Network request failed. Check your connection.");
+        console.error('Network error:', error);
+        setErrorText(error.message || 'Network request failed. Check your connection.');
       }
     } finally {
       setLoading(false);
@@ -474,43 +511,45 @@ export default function Index() {
     }
   };
 
-
   return (
     <AestheticBackdrop fullWindowAlign={true} style={{ paddingTop: insets.top }}>
       {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-4 pt-2 pb-3 z-20">
-        <RealisticGlassButton
-          onPress={() => (navigation as any).toggleDrawer()}
-          variant="glass"
-          size={40}
-          borderRadius={20}
-          showGlint={false}
+      <View className="w-full max-w-[680px] self-center flex-row items-center justify-between px-4 pt-2 pb-3 z-20">
+        <TouchableOpacity
+          onPress={() => {
+            triggerLightHaptic();
+            (navigation as any).toggleDrawer();
+          }}
+          activeOpacity={0.75}
+          className="w-10 h-10 rounded-full items-center justify-center border bg-[#b2ff59]/10 backdrop-blur-md border-[#b2ff59]/30"
         >
-          <Feather name="grid" size={18} color="#E5FF1F" />
-        </RealisticGlassButton>
-
-        <View className="items-center flex-1 mx-2">
-          <Text style={{ fontFamily: HELVETICA_BOLD }} className="text-[10px] tracking-widest uppercase text-[#E5FF1F] font-bold">
-            {activePrompt || imageUrl ? 'Generation' : 'Studio'}
+          <Feather name="grid" size={18} color="#b2ff59" />
+        </TouchableOpacity>
+        <View className="items-center flex-1 mx-3">
+          <Text className="text-[10px] tracking-widest uppercase text-[#b2ff59] font-bold font-display">
+            Generation · {model}
           </Text>
-          <Text style={{ fontFamily: HELVETICA_BOLD }} className="text-[16px] font-bold text-white mt-0.5 tracking-tight" numberOfLines={1}>
-            {activePrompt ? (activePrompt.length > 26 ? activePrompt.slice(0, 26) + '…' : activePrompt) : 'New generation'}
+          <Text
+            numberOfLines={1}
+            className="text-[16px] font-bold text-white mt-0.5 font-display tracking-tight"
+          >
+            {activePrompt || 'New generation'}
           </Text>
         </View>
-
-        <RealisticGlassButton
-          onPress={handleCreateNewChat}
-          variant="lime"
-          size={40}
-          borderRadius={20}
-          showGlint={false}
+        <TouchableOpacity
+          onPress={() => {
+            triggerLightHaptic();
+            void handleCreateNewChat();
+          }}
+          activeOpacity={0.75}
+          className="w-10 h-10 rounded-full items-center justify-center border bg-[#b2ff59] border-white/40 shadow-[0_0_20px_rgba(178,255,89,0.5)]"
         >
           <Feather name="plus" size={18} color="#0b1405" />
-        </RealisticGlassButton>
+        </TouchableOpacity>
       </View>
 
       <ScrollView
-        className="flex-1 z-10"
+        className="flex-1 z-10 w-full"
         contentContainerStyle={{ paddingBottom: 24, paddingTop: 2 }}
         onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
         onContentSizeChange={(_, h) => setContentHeight(h)}
@@ -520,170 +559,137 @@ export default function Index() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {/* Empty State */}
-        {!imageUrl && !loading && !errorText ? (
-          <View className="items-center px-4 pt-10">
-            {/* Liquid Glass Emblem */}
-            <View className="w-[66px] h-[66px] rounded-full bg-[#E5FF1F] shadow-[0_0_40px_rgba(229,255,31,0.6)] border border-white/50 mb-6 items-center justify-center">
-              <Feather name="zap" size={28} color="#0b1405" />
-            </View>
-            <Text style={{ fontFamily: HELVETICA_BOLD }} className="text-[22px] font-bold text-white mb-3 tracking-tight">Nothing generated yet</Text>
-            <Text style={{ fontFamily: HELVETICA_FONT, color: '#E5FF1F' }} className="text-[14px] text-center max-w-[290px] leading-5 mb-6">
-              Write prompt, attach reference, or compose a layout in Reference Canvas to control where things go.
-            </Text>
-
-            <View className="flex-row flex-wrap justify-center gap-2 max-w-[340px]">
-              {suggestions.map((text, i) => (
-                <RealisticGlassButton
-                  key={i}
-                  onPress={() => setPrompt(text)}
-                  variant="glass"
-                  borderRadius={18}
-                  showGlint={false}
-                  contentStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}
-                >
-                  <Text style={{ fontFamily: HELVETICA_BOLD }} className="text-xs font-semibold text-[#E5FF1F] tracking-wide">{text}</Text>
-                </RealisticGlassButton>
-              ))}
-            </View>
-          </View>
-        ) : (
-          <View className="px-4 pt-0">
-            {/* Status / Results */}
-            {loading && (
-              <ImageSkeleton aspectRatio={aspectRatio} />
-            )}
-            {errorText && (
-              <Text className="text-red-400 text-center mt-2 text-sm font-medium font-sans">{errorText}</Text>
-            )}
-            {imageUrl && (
-              <View className="w-full mt-1">
-                <View
-                  className="w-full rounded-[24px] overflow-hidden bg-white/5 border border-white/20 shadow-2xl backdrop-blur-xl"
-                  style={getAspectRatioStyle(aspectRatio)}
-                >
-                  <ExpoImage source={{ uri: imageUrl }} style={{ width: '100%', height: '100%', borderRadius: 24 }} contentFit="cover" transition={300} />
-                </View>
-
-                {/* Quick Action Bar: Download, Share & Publish to Explore */}
-                <View className="flex-row items-center justify-between mt-3 px-1 gap-2">
-                  <RealisticGlassButton
-                    onPress={handleDirectDownload}
-                    disabled={downloadingDirect}
-                    variant="dark"
-                    size={{ height: 42 }}
-                    borderRadius={21}
-                    showGlint={false}
-                    style={{ flex: 1 }}
-                    contentStyle={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', height: '100%' }}
-                  >
-                    {downloadingDirect ? (
-                      <ActivityIndicator size="small" color="#E5FF1F" />
-                    ) : (
-                      <Feather name="download" size={14} color="#E5FF1F" />
-                    )}
-                    <Text className="text-[12px] font-bold text-[#E5FF1F] font-display">
-                      {downloadingDirect ? 'Saving…' : 'Save'}
-                    </Text>
-                  </RealisticGlassButton>
-
-                  <RealisticGlassButton
-                    onPress={() => setShareModalVisible(true)}
-                    variant="glass"
-                    size={42}
-                    borderRadius={21}
-                    showGlint={false}
-                  >
-                    <Feather name="share-2" size={15} color="#E5FF1F" />
-                  </RealisticGlassButton>
-
-                  <RealisticGlassButton
-                    onPress={handlePublishToExplore}
-                    disabled={publishingExplore}
-                    variant="lime"
-                    size={{ height: 42 }}
-                    borderRadius={21}
-                    showGlint={false}
-                    style={{ flex: 1 }}
-                    contentStyle={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', height: '100%' }}
-                  >
-                    {publishingExplore ? (
-                      <ActivityIndicator size="small" color="#0b1405" />
-                    ) : (
-                      <Feather name="globe" size={14} color="#0b1405" />
-                    )}
-                    <Text className="text-[12px] font-bold text-[#0b1405] font-display">
-                      {publishingExplore ? 'Publishing…' : 'Publish'}
-                    </Text>
-                  </RealisticGlassButton>
-                </View>
-
-                {actionToast && (
-                  <View className="mt-2.5 p-2.5 rounded-xl bg-[#E5FF1F]/20 border border-[#E5FF1F]/50 flex-row items-center justify-between px-3">
-                    <Text className="text-[11.5px] font-bold text-[#E5FF1F] font-sans flex-1">{actionToast}</Text>
-                    {publishedSuccess && (
-                      <RealisticGlassButton
-                        onPress={() => router.push('/(tabs)/explore')}
-                        variant="lime"
-                        borderRadius={14}
-                        showGlint={false}
-                        contentStyle={{ paddingHorizontal: 10, paddingVertical: 4 }}
-                      >
-                        <Text className="text-[10.5px] font-bold text-[#0b1405] font-display">View Feed →</Text>
-                      </RealisticGlassButton>
-                    )}
-                  </View>
-                )}
+        <View className="w-full max-w-[680px] self-center">
+          {/* Empty State */}
+          {!imageUrl && !loading && !errorText ? (
+            <View className="items-center px-4 pt-10">
+              {/* Liquid Glass Emblem */}
+              <View className="w-[66px] h-[66px] rounded-full bg-[#b2ff59] shadow-[0_0_40px_rgba(178,255,89,0.6)] border border-white/50 mb-6 items-center justify-center">
+                <Feather name="zap" size={28} color="#0b1405" />
               </View>
-            )}
-            {activePrompt && (loading || imageUrl || errorText) && (
-              <RealisticGlassBox
-                borderRadius={24}
-                tintColor="rgba(11, 19, 10, 0.82)"
-                showGlint={false}
-                style={{ marginTop: 14 }}
-                contentStyle={{ padding: 16 }}
-              >
-                <View className="flex-row items-center justify-between mb-2">
-                  <View className="flex-row items-center gap-2">
-                    <Feather name="command" size={13} color="#E5FF1F" />
-                    <Text className="text-[10px] font-bold text-[#E5FF1F] uppercase tracking-widest font-mono">Prompt</Text>
-                  </View>
-                  <View className="flex-row items-center gap-2">
-                    <RealisticGlassButton
-                      onPress={() => setPrompt(activePrompt)}
-                      variant="dark"
-                      borderRadius={14}
-                      showGlint={false}
-                      contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4 }}
-                    >
-                      <Feather name="edit-3" size={11} color="#E5FF1F" />
-                      <Text className="text-[11px] font-medium text-[#E5FF1F] font-sans">Reuse</Text>
-                    </RealisticGlassButton>
-                    <RealisticGlassButton
-                      onPress={() => copyPrompt(activePrompt)}
-                      variant="dark"
-                      borderRadius={14}
-                      showGlint={false}
-                      contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4 }}
-                    >
-                      <Feather name={copied ? "check" : "copy"} size={11} color="#E5FF1F" />
-                      <Text className="text-[11px] font-medium font-sans text-[#E5FF1F]">
-                        {copied ? 'Copied!' : 'Copy'}
+              <Text className="text-[22px] font-bold text-white mb-3 tracking-tight font-display">
+                Nothing generated yet
+              </Text>
+              <Text className="text-[14px] text-[#bababa] text-center max-w-[310px] leading-5 mb-6 font-sans">
+                Write a prompt, attach references, or compose a layout in Reference Canvas to control where things go.
+              </Text>
+
+              <View className="flex-row flex-wrap justify-center gap-2">
+                {suggestions.map((text, i) => (
+                  <TouchableOpacity
+                    key={i}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setPrompt(text);
+                    }}
+                    className="px-[15px] py-2 rounded-full bg-[#b2ff59]/10 border border-[#b2ff59]/30 shadow-sm backdrop-blur-md active:bg-[#b2ff59]/25 active:border-[#b2ff59]/60"
+                  >
+                    <Text className="text-xs font-semibold text-[#b2ff59] font-sans">{text}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <View className="px-4 pt-0">
+              {/* Status / Results */}
+              {loading && <ImageSkeleton aspectRatio={aspectRatio} previewWidth={previewWidth} />}
+
+              {errorText && (
+                <View className="mt-2 p-4 rounded-[20px] bg-red-950/50 border border-red-400/35 backdrop-blur-md">
+                  <View className="flex-row items-start gap-3">
+                    <View className="w-8 h-8 rounded-full bg-red-500/20 border border-red-400/40 items-center justify-center">
+                      <Feather name="alert-circle" size={16} color="#f87171" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-white text-xs font-bold uppercase tracking-wider font-display">
+                        Generation Notice
                       </Text>
-                    </RealisticGlassButton>
+                      <Text className="text-red-200/90 mt-1 text-[13px] leading-5 font-sans">
+                        {errorText}
+                      </Text>
+                    </View>
+                  </View>
+                  <View className="flex-row items-center justify-end gap-2 mt-3">
+                    <TouchableOpacity
+                      onPress={() => setErrorText(null)}
+                      className="px-3 py-1.5 rounded-full bg-white/10 border border-white/15"
+                    >
+                      <Text className="text-white text-xs font-medium font-sans">Dismiss</Text>
+                    </TouchableOpacity>
+                    {activePrompt && (
+                      <TouchableOpacity
+                        onPress={() => void generateImage(activePrompt)}
+                        className="flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#b2ff59]"
+                      >
+                        <Feather name="refresh-cw" size={12} color="#0b1405" />
+                        <Text className="text-[#0b1405] text-xs font-bold font-display">Retry</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
-                <Text className="text-white text-[13.5px] font-medium leading-5 font-sans">{activePrompt}</Text>
-              </RealisticGlassBox>
-            )}
-          </View>
-        )}
+              )}
+
+              {imageUrl && (
+                <View
+                  className="self-center mt-1 rounded-[24px] overflow-hidden bg-white/10 border border-white/20 p-2 shadow-2xl backdrop-blur-xl relative"
+                  style={[{ width: previewWidth }, getAspectRatioStyle(aspectRatio)]}
+                >
+                  <Image
+                    source={{ uri: imageUrl }}
+                    style={{ width: '100%', height: '100%', borderRadius: 16 }}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity
+                    onPress={() => void Linking.openURL(imageUrl)}
+                    className="absolute bottom-4 right-4 flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/75 border border-white/20"
+                  >
+                    <Feather name="external-link" size={12} color="#b2ff59" />
+                    <Text className="text-white text-[11px] font-semibold font-sans">Open</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {activePrompt && (loading || imageUrl || errorText) && (
+                <View className="mt-3 p-4 bg-[#0e170d]/85 border border-[#b2ff59]/35 rounded-[22px] shadow-lg backdrop-blur-md">
+                  <View className="flex-row items-center justify-between mb-2">
+                    <View className="flex-row items-center gap-2">
+                      <Feather name="command" size={13} color="#b2ff59" />
+                      <Text className="text-[10px] font-bold text-[#b2ff59] uppercase tracking-widest font-mono">
+                        Prompt
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center gap-2">
+                      <TouchableOpacity
+                        onPress={() => setPrompt(activePrompt)}
+                        className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#b2ff59]/10 border border-[#b2ff59]/30"
+                      >
+                        <Feather name="edit-3" size={11} color="#b2ff59" />
+                        <Text className="text-[11px] font-medium text-[#b2ff59] font-sans">Reuse</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => void copyPrompt(activePrompt)}
+                        className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#b2ff59]/10 border border-[#b2ff59]/30"
+                      >
+                        <Feather name={copied ? 'check' : 'copy'} size={11} color="#b2ff59" />
+                        <Text className="text-[11px] font-medium font-sans text-[#b2ff59]">
+                          {copied ? 'Copied!' : 'Copy'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <Text className="text-white text-[13.5px] font-medium leading-5 font-sans">
+                    {activePrompt}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
       </ScrollView>
 
       {/* Bottom Prompt Bar (Liquid Glass Dock) */}
       <Animated.View
-        className="px-3 pt-2 z-30"
+        className="px-3 pt-2 z-30 w-full max-w-[680px] self-center"
         style={{
           paddingBottom: Animated.add(
             keyboardHeightAnim,
@@ -692,132 +698,156 @@ export default function Index() {
               outputRange: [Math.max(insets.bottom, 12), 10],
               extrapolate: 'clamp',
             })
-          )
+          ),
         }}
       >
-        <RealisticGlassBox
-          borderRadius={34}
-          tintColor="rgba(10, 16, 8, 0.78)"
-          showGlint={false}
-        >
+        <View className="bg-[#091209]/90 border border-white/20 rounded-[32px] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
           {/* Expanded Panel */}
           {expanded && (
             <View className="px-4 pt-4 pb-2">
               {/* Model */}
               <View className="mb-4">
-                <Text style={{ fontFamily: HELVETICA_BOLD, color: '#E5FF1F' }} className="text-[10px] font-bold tracking-widest uppercase mb-2">Model</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row flex-nowrap" contentContainerStyle={{ gap: 8 }}>
+                <Text className="text-[10px] font-bold tracking-widest uppercase text-[#8a8385] mb-2 font-display">
+                  Model
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  className="flex-row flex-nowrap"
+                  contentContainerStyle={{ gap: 8 }}
+                >
                   {models.map((m) => (
-                    <RealisticGlassButton
+                    <TouchableOpacity
                       key={m.name}
-                      onPress={() => setModel(m.name)}
-                      variant={model === m.name ? 'lime' : 'glass'}
-                      borderRadius={18}
-                      showGlint={false}
-                      contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7 }}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setModel(m.name);
+                      }}
+                      className={`flex-row items-center gap-1.5 px-3 py-2 rounded-full border ${
+                        model === m.name
+                          ? 'bg-[#b2ff59]/20 border-[#b2ff59]/70 shadow-[0_0_12px_rgba(178,255,89,0.3)]'
+                          : 'bg-white/5 border-white/10'
+                      }`}
                     >
-                      <View className={`w-4 h-4 rounded-[5px] items-center justify-center ${model === m.name ? 'bg-[#0b1405]' : 'bg-[#E5FF1F]/20'}`}>
-                        <Text style={{ fontFamily: HELVETICA_BOLD }} className={`text-[8px] font-bold ${model === m.name ? 'text-[#E5FF1F]' : 'text-[#E5FF1F]'}`}>{m.short}</Text>
+                      <View
+                        className="w-4 h-4 rounded-[5px] items-center justify-center"
+                        style={{
+                          backgroundColor: model === m.name ? '#b2ff59' : 'rgba(178, 255, 89, 0.2)',
+                        }}
+                      >
+                        <Text
+                          className={`text-[8px] font-bold font-mono ${
+                            model === m.name ? 'text-[#0b1405]' : 'text-[#b2ff59]'
+                          }`}
+                        >
+                          {m.short}
+                        </Text>
                       </View>
-                      <Text style={{ fontFamily: HELVETICA_BOLD }} className={`text-xs ${model === m.name ? 'text-[#0b1405] font-bold' : 'text-white'}`}>{m.name}</Text>
-                    </RealisticGlassButton>
+                      <Text
+                        className={`text-xs font-medium font-sans ${
+                          model === m.name ? 'text-white font-bold' : 'text-[#bababa]'
+                        }`}
+                      >
+                        {m.name}
+                      </Text>
+                    </TouchableOpacity>
                   ))}
                 </ScrollView>
               </View>
 
-              {/* Canvas Switch & Setup Row */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  setCanvasEnabled(true);
-                  setCanvasModalVisible(true);
-                }}
-                className="flex-row items-center justify-between py-3 border-t border-b border-white/10 mb-4"
-              >
+              {/* Canvas Switch */}
+              <View className="flex-row items-center justify-between py-3 border-t border-b border-white/10 mb-4">
                 <View className="flex-1 pr-3">
-                  <View className="flex-row items-center gap-2">
-                    <Text style={{ fontFamily: HELVETICA_BOLD }} className="text-[13px] font-bold text-white">Reference Canvas</Text>
-                    {canvasRegions.length > 0 && (
-                      <View className="px-2 py-0.5 rounded-full bg-[#E5FF1F]/20 border border-[#E5FF1F]/50">
-                        <Text className="text-[9px] font-bold text-[#E5FF1F] font-mono">{canvasRegions.length} {canvasRegions.length === 1 ? 'region' : 'regions'}</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={{ fontFamily: HELVETICA_FONT, color: '#E5FF1F' }} className="text-[11px] mt-0.5">
-                    {canvasRegions.length > 0 ? 'Tap to edit composition regions' : 'Compose regions for the model to follow'}
+                  <Text className="text-[13px] font-bold text-white font-display">Reference Canvas</Text>
+                  <Text className="text-[11px] text-[#8a8385] mt-0.5 font-sans">
+                    Compose regions for the model to follow
                   </Text>
                 </View>
-
-                <View className="flex-row items-center gap-2">
-                  {canvasRegions.length > 0 && (
-                    <TouchableOpacity
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        setCanvasModalVisible(true);
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20"
-                    >
-                      <Text className="text-[10.5px] font-bold text-[#E5FF1F] font-sans">Edit</Text>
-                    </TouchableOpacity>
-                  )}
-                  <Switch
-                    value={canvasEnabled}
-                    onValueChange={(val) => {
-                      setCanvasEnabled(val);
-                      if (val) {
-                        setCanvasModalVisible(true);
-                      } else {
-                        setCanvasRegions([]);
-                      }
-                    }}
-                    trackColor={{ false: 'rgba(255,255,255,0.15)', true: '#E5FF1F' }}
-                    thumbColor={canvasEnabled ? '#0b1405' : '#ffffff'}
-                    ios_backgroundColor="rgba(255,255,255,0.15)"
-                  />
-                </View>
-              </TouchableOpacity>
+                <Switch
+                  value={canvasEnabled}
+                  onValueChange={(val) => {
+                    triggerSelectionHaptic();
+                    setCanvasEnabled(val);
+                    if (val) setCanvasModalVisible(true);
+                  }}
+                  trackColor={{ false: 'rgba(255,255,255,0.12)', true: '#b2ff59' }}
+                  thumbColor="white"
+                  ios_backgroundColor="rgba(255,255,255,0.12)"
+                />
+              </View>
 
               {/* Aspect Ratio */}
               <View className="mb-4">
-                <Text style={{ fontFamily: HELVETICA_BOLD, color: '#E5FF1F' }} className="text-[10px] font-bold tracking-widest uppercase mb-2">Aspect ratio</Text>
+                <Text className="text-[10px] font-bold tracking-widest uppercase text-[#8a8385] mb-2 font-display">
+                  Aspect ratio
+                </Text>
                 <View className="flex-row flex-wrap gap-2">
                   {aspectRatios.map((ratio) => (
-                    <RealisticGlassButton
+                    <TouchableOpacity
                       key={ratio}
-                      onPress={() => setAspectRatio(ratio)}
-                      variant={aspectRatio === ratio ? 'lime' : 'glass'}
-                      borderRadius={18}
-                      showGlint={false}
-                      contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7 }}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setAspectRatio(ratio);
+                      }}
+                      className={`flex-row items-center gap-1.5 px-3 py-2 rounded-full border ${
+                        aspectRatio === ratio
+                          ? 'bg-[#b2ff59]/20 border-[#b2ff59]/70 shadow-[0_0_12px_rgba(178,255,89,0.3)]'
+                          : 'bg-white/5 border-white/10'
+                      }`}
                     >
-                      <View className={`border-[1.5px] rounded-[2.5px] ${aspectRatio === ratio ? 'border-[#0b1405]' : 'border-[#E5FF1F]/60'}`}
+                      <View
+                        className={`border-[1.5px] rounded-[2.5px] ${
+                          aspectRatio === ratio ? 'border-[#b2ff59]' : 'border-[#bababa]'
+                        }`}
                         style={{
-                          width: ratio === '16:9' ? 16 : ratio === '4:3' ? 14 : ratio === '9:16' ? 9 : 13,
-                          height: ratio === '16:9' ? 9 : ratio === '4:3' ? 11 : ratio === '9:16' ? 16 : 13
+                          width: ratio === '16:9' ? 16 : ratio === '4:5' ? 11 : ratio === '9:16' ? 9 : 13,
+                          height: ratio === '16:9' ? 9 : ratio === '4:5' ? 14 : ratio === '9:16' ? 16 : 13,
                         }}
                       />
-                      <Text style={{ fontFamily: HELVETICA_BOLD }} className={`text-xs ${aspectRatio === ratio ? 'text-[#0b1405] font-bold' : 'text-white'}`}>{ratio}</Text>
-                    </RealisticGlassButton>
+                      <Text
+                        className={`text-xs font-medium font-mono ${
+                          aspectRatio === ratio ? 'text-white font-bold' : 'text-[#bababa]'
+                        }`}
+                      >
+                        {ratio}
+                      </Text>
+                    </TouchableOpacity>
                   ))}
                 </View>
               </View>
 
               {/* Quality */}
               <View className="mb-2">
-                <Text style={{ fontFamily: HELVETICA_BOLD, color: '#E5FF1F' }} className="text-[10px] font-bold tracking-widest uppercase mb-2">Quality</Text>
+                <Text className="text-[10px] font-bold tracking-widest uppercase text-[#8a8385] mb-2 font-display">
+                  Quality
+                </Text>
                 <View className="flex-row flex-wrap gap-2">
                   {qualities.map((q) => (
-                    <RealisticGlassButton
+                    <TouchableOpacity
                       key={q.name}
-                      onPress={() => setQuality(q.name)}
-                      variant={quality === q.name ? 'lime' : 'glass'}
-                      borderRadius={18}
-                      showGlint={false}
-                      contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7 }}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setQuality(q.name);
+                      }}
+                      className={`flex-row items-center gap-1.5 px-3 py-2 rounded-full border ${
+                        quality === q.name
+                          ? 'bg-[#b2ff59]/20 border-[#b2ff59]/70 shadow-[0_0_12px_rgba(178,255,89,0.3)]'
+                          : 'bg-white/5 border-white/10'
+                      }`}
                     >
-                      <Feather name={q.icon} size={13} color={quality === q.name ? '#0b1405' : '#E5FF1F'} />
-                      <Text style={{ fontFamily: HELVETICA_BOLD }} className={`text-xs ${quality === q.name ? 'text-[#0b1405] font-bold' : 'text-white'}`}>{q.name}</Text>
-                    </RealisticGlassButton>
+                      <Feather
+                        name={q.icon}
+                        size={13}
+                        color={quality === q.name ? '#b2ff59' : '#bababa'}
+                      />
+                      <Text
+                        className={`text-xs font-medium font-sans ${
+                          quality === q.name ? 'text-white font-bold' : 'text-[#bababa]'
+                        }`}
+                      >
+                        {q.name}
+                      </Text>
+                    </TouchableOpacity>
                   ))}
                 </View>
               </View>
@@ -826,19 +856,22 @@ export default function Index() {
 
           {/* Selected Reference Images Carousel */}
           {referenceImages.length > 0 && (
-            <View className="px-4 pt-3 pb-2.5 border-b border-white/10">
+            <View className="px-4 pt-3 pb-2 border-b border-white/10">
               <View className="flex-row items-center justify-between mb-2">
-                <Text style={{ fontFamily: HELVETICA_BOLD, color: '#E5FF1F' }} className="text-[10px] font-bold tracking-widest uppercase">
-                  Reference Images ({referenceImages.length})
+                <Text className="text-[10px] font-bold tracking-widest uppercase text-[#8a8385] font-display">
+                  Reference Images ({referenceImages.length}/2)
                 </Text>
                 <TouchableOpacity onPress={() => setReferenceImages([])}>
-                  <Text style={{ fontFamily: HELVETICA_BOLD }} className="text-[11px] font-bold text-[#E5FF1F]">Clear all</Text>
+                  <Text className="text-[11px] font-bold text-[#b2ff59] font-display">Clear all</Text>
                 </TouchableOpacity>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {referenceImages.map((uri, index) => (
-                  <View key={`${uri}-${index}`} className="relative w-12 h-12 rounded-[14px] overflow-hidden border border-white/30 shadow-sm">
-                    <ExpoImage source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                  <View
+                    key={`${uri.slice(0, 32)}-${index}`}
+                    className="relative w-12 h-12 rounded-[10px] overflow-hidden border border-white/20"
+                  >
+                    <Image source={{ uri }} className="w-full h-full" resizeMode="cover" />
                     <TouchableOpacity
                       onPress={() => removeImage(index)}
                       className="absolute top-1 right-1 bg-black/80 rounded-full w-4 h-4 items-center justify-center border border-white/40"
@@ -847,52 +880,53 @@ export default function Index() {
                     </TouchableOpacity>
                   </View>
                 ))}
-                <RealisticGlassButton
-                  onPress={pickImage}
-                  variant="glass"
-                  size={48}
-                  borderRadius={14}
-                  showGlint={false}
-                >
-                  <Feather name="plus" size={18} color="#E5FF1F" />
-                </RealisticGlassButton>
+                {referenceImages.length < 2 && (
+                  <TouchableOpacity
+                    onPress={() => void pickImage()}
+                    className="w-12 h-12 rounded-[10px] border border-dashed border-white/30 items-center justify-center bg-white/5"
+                  >
+                    <Feather name="plus" size={16} color="#bababa" />
+                  </TouchableOpacity>
+                )}
               </ScrollView>
             </View>
           )}
 
           {/* Main Prompt Row */}
           <View className="flex-row items-end px-3.5 py-3">
-            <RealisticGlassButton
-              onPress={pickImage}
-              variant="glass"
-              size={40}
-              borderRadius={20}
-              showGlint={false}
-              style={{ marginRight: 8 }}
+            <TouchableOpacity
+              onPress={() => void pickImage()}
+              className="w-10 h-10 rounded-[10px] border-[1.5px] border-dashed border-[#b2ff59]/35 items-center justify-center bg-[#b2ff59]/5 mr-2.5"
             >
               {referenceImages.length > 0 ? (
-                <View className="relative w-full h-full rounded-full overflow-hidden">
-                  <ExpoImage source={{ uri: referenceImages[referenceImages.length - 1] }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                <View className="relative w-full h-full rounded-[8px] overflow-hidden">
+                  <Image
+                    source={{ uri: referenceImages[referenceImages.length - 1] }}
+                    className="w-full h-full"
+                    resizeMode="cover"
+                  />
                   {referenceImages.length > 1 && (
                     <View className="absolute inset-0 bg-black/60 items-center justify-center">
-                      <Text className="text-white text-[10px] font-bold font-mono">+{referenceImages.length}</Text>
+                      <Text className="text-white text-[10px] font-bold font-mono">
+                        +{referenceImages.length}
+                      </Text>
                     </View>
                   )}
                 </View>
               ) : (
-                <Feather name="image" size={18} color="#E5FF1F" />
+                <Feather name="image" size={18} color="#b2ff59" />
               )}
-            </RealisticGlassButton>
+            </TouchableOpacity>
 
             <View className="flex-1 justify-center mr-2">
-              {canvasEnabled && canvasRegions.length > 0 && (
+              {canvasRegions.length > 0 && (
                 <View className="flex-row items-center mb-1">
-                  <View className="flex-row items-center rounded-full bg-[#222908]/90 border border-[#E5FF1F]/70 shadow-[0_0_10px_rgba(229,255,31,0.25)] overflow-hidden">
+                  <View className="flex-row items-center rounded-full bg-[#162713] border border-[#b2ff59]/60 shadow-[0_0_10px_rgba(178,255,89,0.25)]">
                     <TouchableOpacity
                       onPress={() => setCanvasModalVisible(true)}
-                      className="flex-row items-center gap-1.5 pl-3 pr-1.5 py-1"
+                      className="flex-row items-center gap-1.5 pl-3 pr-2 py-1"
                     >
-                      <Feather name="layers" size={12} color="#E5FF1F" />
+                      <Feather name="layers" size={12} color="#b2ff59" />
                       <Text className="text-[11.5px] font-bold text-white font-display">
                         Layout · {canvasRegions.length}
                       </Text>
@@ -902,7 +936,7 @@ export default function Index() {
                         setCanvasRegions([]);
                         setCanvasEnabled(false);
                       }}
-                      className="px-2 py-1 border-l border-white/20"
+                      className="pr-2.5 pl-1.5 py-1 border-l border-white/20"
                     >
                       <Feather name="x" size={12} color="#bababa" />
                     </TouchableOpacity>
@@ -910,70 +944,69 @@ export default function Index() {
                 </View>
               )}
               <TextInput
-                className="text-white text-[14.5px] font-sans font-medium max-h-[110px] min-h-[40px] py-2 px-1.5"
+                className="text-white text-[14px] font-sans font-medium max-h-[110px] min-h-[40px] py-1.5 px-1"
                 placeholder="Describe the shot, scene, or edit…"
-                placeholderTextColor="rgba(255,255,255,0.55)"
+                placeholderTextColor="#8a8385"
                 multiline
                 scrollEnabled={true}
                 value={prompt}
                 onChangeText={setPrompt}
                 onFocus={() => setExpanded(false)}
-                style={{ textAlignVertical: 'top' }}
+                onKeyPress={(e: any) => {
+                  if (
+                    Platform.OS === 'web' &&
+                    e.nativeEvent?.key === 'Enter' &&
+                    (e.nativeEvent?.ctrlKey || e.nativeEvent?.metaKey)
+                  ) {
+                    e.preventDefault?.();
+                    void generateImage();
+                  }
+                }}
+                style={[
+                  { textAlignVertical: 'top' },
+                  Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
+                ]}
               />
             </View>
 
             <View className="flex-row items-center gap-2">
-              <RealisticGlassButton
-                onPress={() => setExpanded(!expanded)}
-                variant="glass"
-                size={40}
-                borderRadius={20}
-                showGlint={false}
+              <TouchableOpacity
+                className="w-10 h-10 items-center justify-center"
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setExpanded(!expanded);
+                }}
               >
-                <Feather name={expanded ? "chevron-down" : "chevron-up"} size={19} color="#E5FF1F" />
-              </RealisticGlassButton>
-
-              <RealisticGlassButton
-                onPress={loading ? stopGeneration : generateImage}
-                variant="lime"
-                size={40}
-                borderRadius={20}
-                showGlint={false}
+                <Feather name={expanded ? 'chevron-down' : 'chevron-up'} size={24} color="#b2ff59" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => (loading ? stopGeneration() : void generateImage())}
+                disabled={!loading && !canGenerate}
+                activeOpacity={0.7}
+                className={`w-10 h-10 rounded-full bg-[#b2ff59] items-center justify-center shadow-[0_0_24px_rgba(178,255,89,0.6)] border border-white/40 ${
+                  !loading && !canGenerate ? 'opacity-45' : 'opacity-100'
+                }`}
               >
                 {loading ? (
                   <View className="w-3.5 h-3.5 bg-[#0b1405] rounded-[3px]" />
                 ) : (
                   <Feather name="arrow-up" size={20} color="#0b1405" />
                 )}
-              </RealisticGlassButton>
+              </TouchableOpacity>
             </View>
           </View>
-        </RealisticGlassBox>
+        </View>
       </Animated.View>
 
       <ReferenceCanvasModal
         visible={canvasModalVisible}
-        onClose={() => {
-          setCanvasModalVisible(false);
-          if (canvasRegions.length === 0) {
-            setCanvasEnabled(false);
-          }
-        }}
+        onClose={() => setCanvasModalVisible(false)}
         aspectRatio={aspectRatio}
         regions={canvasRegions}
         onSaveRegions={(newRegions) => {
           setCanvasRegions(newRegions);
           setCanvasEnabled(newRegions.length > 0);
         }}
-      />
-
-      <ShareModal
-        visible={shareModalVisible}
-        onClose={() => setShareModalVisible(false)}
-        imageUrl={imageUrl}
-        prompt={activePrompt || prompt || 'New generation'}
-        model={model}
-        aspectRatio={aspectRatio}
       />
     </AestheticBackdrop>
   );

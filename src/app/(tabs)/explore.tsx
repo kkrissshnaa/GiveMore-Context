@@ -1,393 +1,227 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
+  TouchableOpacity,
   ScrollView,
   StatusBar,
   StyleSheet,
-  Platform,
-  RefreshControl,
-  Image as RNImage,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useNavigation } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { AestheticBackdrop } from '../../components/AestheticBackdrop';
-import { RealisticGlassButton } from '../../components/RealisticGlassButton';
 import { ExploreCard } from '../../components/ExploreCard';
 import { EXPLORE_ITEMS, ExploreItem } from '../../data/exploreData';
-import { getPublicExploreItems, exploreEvents } from '../../lib/exploreService';
-
-const HELVETICA_FONT = Platform.select({
-  ios: 'Helvetica',
-  android: 'sans-serif',
-  default: 'Helvetica, Arial, sans-serif',
-});
-
-const HELVETICA_BOLD = Platform.select({
-  ios: 'Helvetica-Bold',
-  android: 'sans-serif-medium',
-  default: 'Helvetica, Arial, sans-serif',
-});
+import { triggerLightHaptic } from '../../lib/haptics';
 
 type FeedRow =
-  | { id: string; type: 'full-width'; item: ExploreItem }
-  | {
-      id: string;
-      type: 'tall-portrait';
-      tallItem: ExploreItem;
-      stackedTopItem: ExploreItem;
-      stackedBottomItem: ExploreItem;
-      tallPosition: 'left' | 'right';
-    }
-  | { id: string; type: 'two-column'; leftItem: ExploreItem; rightItem: ExploreItem };
+  | { type: 'pair'; key: string; items: ExploreItem[] }
+  | { type: 'wide'; key: string; item: ExploreItem };
 
 export default function Explore() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const [flippedId, setFlippedId] = useState<string | null>(null);
-  const [exploreItems, setExploreItems] = useState<ExploreItem[]>(EXPLORE_ITEMS);
-  const [refreshing, setRefreshing] = useState(false);
 
-  const loadExploreItems = useCallback(async () => {
-    const items = await getPublicExploreItems();
-    setExploreItems(items);
-  }, []);
+  const rows = useMemo<FeedRow[]>(() => {
+    const result: FeedRow[] = [];
+    let pendingPair: ExploreItem[] = [];
 
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await loadExploreItems();
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 400);
-  }, [loadExploreItems]);
-
-  useEffect(() => {
-    let isMounted = true;
-    getPublicExploreItems().then((items) => {
-      if (isMounted) setExploreItems(items);
-    });
-    const unsub = exploreEvents.subscribe(() => {
-      getPublicExploreItems().then((items) => {
-        if (isMounted) setExploreItems(items);
-      });
-    });
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
-
-  // Pack items into gapless, height-matched rows:
-  // 1. 16:9 images span 2 columns and 1 row (100% full width).
-  // 2. 9:16 tall images are paired with 2 stacked 1:1 items (both columns end at exact same line).
-  // 3. 1:1 items sit side-by-side in balanced 2-column rows (both columns ratio 1.0, exact same height).
-  // 4. Any leftover item expands to full-width hero card to eliminate empty holes.
-  const feedRows = useMemo(() => {
-    const rows: FeedRow[] = [];
-    const pool = [...exploreItems];
-
-    const is169 = (item: ExploreItem) => {
-      if (item.aspectRatio === '16:9') return true;
-      const src = typeof item.image === 'object' ? RNImage.resolveAssetSource(item.image) : null;
-      const ratio = src && src.width && src.height ? src.width / src.height : item.numericRatio;
-      return ratio > 1.35;
-    };
-
-    const is916 = (item: ExploreItem) => {
-      if (item.aspectRatio === '9:16') return true;
-      const src = typeof item.image === 'object' ? RNImage.resolveAssetSource(item.image) : null;
-      const ratio = src && src.width && src.height ? src.width / src.height : item.numericRatio;
-      return ratio < 0.7;
-    };
-
-    let tallToggle = false;
-
-    while (pool.length > 0) {
-      const current = pool.shift()!;
-
-      // 1. 16:9 Widescreen -> Spans 2 Columns and 1 Row (Full Width 100%)
-      if (is169(current)) {
-        rows.push({
-          id: `full-${current.id}`,
-          type: 'full-width',
-          item: current,
-        });
-        continue;
-      }
-
-      // 2. 9:16 Tall Portrait -> Pair with 2 stacked 1:1 items from remaining pool
-      if (is916(current)) {
-        const tallItem = current;
-        const stackedIndices: number[] = [];
-        for (let idx = 0; idx < pool.length; idx++) {
-          if (!is169(pool[idx]) && !is916(pool[idx])) {
-            stackedIndices.push(idx);
-            if (stackedIndices.length === 2) break;
-          }
-        }
-
-        if (stackedIndices.length === 2) {
-          const secondIdx = stackedIndices[1];
-          const firstIdx = stackedIndices[0];
-          const stackedBottomItem = pool.splice(secondIdx, 1)[0];
-          const stackedTopItem = pool.splice(firstIdx, 1)[0];
-
-          rows.push({
-            id: `tall-${tallItem.id}-${stackedTopItem.id}-${stackedBottomItem.id}`,
-            type: 'tall-portrait',
-            tallItem,
-            stackedTopItem,
-            stackedBottomItem,
-            tallPosition: tallToggle ? 'right' : 'left',
+    for (const item of EXPLORE_ITEMS) {
+      if (item.aspectRatio === '16:9') {
+        if (pendingPair.length > 0) {
+          result.push({
+            type: 'pair',
+            key: `pair-${pendingPair.map((p) => p.id).join('-')}`,
+            items: pendingPair,
           });
-          tallToggle = !tallToggle;
-          continue;
+          pendingPair = [];
         }
-      }
-
-      // 3. Standard items -> Pair side by side or auto-expand single leftover (NO GAPS)
-      const leftItem = current;
-      const partnerIdx = pool.findIndex((item) => !is169(item));
-      if (partnerIdx !== -1) {
-        const rightItem = pool.splice(partnerIdx, 1)[0];
-        rows.push({
-          id: `row-${leftItem.id}-${rightItem.id}`,
-          type: 'two-column',
-          leftItem,
-          rightItem,
-        });
+        result.push({ type: 'wide', key: `wide-${item.id}`, item });
       } else {
-        // Single leftover item -> Auto-fit full width card so zero empty space exists
-        rows.push({
-          id: `full-single-${leftItem.id}`,
-          type: 'full-width',
-          item: leftItem,
-        });
+        pendingPair.push(item);
+        if (pendingPair.length === 2) {
+          result.push({
+            type: 'pair',
+            key: `pair-${pendingPair.map((p) => p.id).join('-')}`,
+            items: pendingPair,
+          });
+          pendingPair = [];
+        }
       }
     }
 
-    return rows;
-  }, [exploreItems]);
+    if (pendingPair.length > 0) {
+      result.push({
+        type: 'pair',
+        key: `pair-${pendingPair.map((p) => p.id).join('-')}`,
+        items: pendingPair,
+      });
+    }
 
-  const handleRemix = useCallback((prompt: string, model: string, aspectRatio?: string) => {
-    router.push({
-      pathname: '/',
-      params: { prompt, model, aspectRatio: aspectRatio || '1:1' },
-    });
+    return result;
   }, []);
+
+  const toggleDrawer = () => {
+    triggerLightHaptic();
+    const parent = navigation.getParent() as any;
+    if (parent?.toggleDrawer) {
+      parent.toggleDrawer();
+    } else if ((navigation as any).toggleDrawer) {
+      (navigation as any).toggleDrawer();
+    }
+  };
 
   return (
     <AestheticBackdrop style={{ flex: 1 }}>
       <StatusBar barStyle="light-content" />
 
-      <View style={{ flex: 1, paddingTop: insets.top }}>
-        {/* Clean Header Section */}
-        <View style={styles.headerContainer}>
-          <View style={styles.headerTop}>
-            <View style={styles.titleGroup}>
-              <RealisticGlassButton
-                onPress={() => (navigation as any).toggleDrawer?.()}
-                variant="glass"
-                size={42}
-                borderRadius={14}
-                showGlint={false}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          paddingTop: insets.top + 10,
+          paddingHorizontal: 14,
+          paddingBottom: insets.bottom + 108,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.contentWrapper}>
+          {/* Transparent Floating Header */}
+          <View style={styles.headerBar}>
+            <View style={styles.titleRow}>
+              <TouchableOpacity
+                onPress={toggleDrawer}
+                activeOpacity={0.75}
+                style={styles.iconCircle}
               >
-                <Feather name="grid" size={20} color="#E5FF1F" />
-              </RealisticGlassButton>
-              <View>
-                <Text style={styles.headerTitle}>Explore</Text>
-                <Text style={styles.headerSubtitle}>
-                  Discover & remix community creations
+                <View style={styles.iconInnerRing}>
+                  <Feather name="compass" size={18} color="#b2ff59" />
+                </View>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.titleText}>Explore</Text>
+                <Text style={styles.subtitleText}>
+                  Discover &amp; remix community creations
                 </Text>
               </View>
             </View>
           </View>
-        </View>
 
-        {/* Scrollable Feed */}
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              tintColor="#E5FF1F"
-              colors={['#E5FF1F']}
-              progressBackgroundColor="#0b1405"
-            />
-          }
-          contentContainerStyle={[
-            styles.feedScrollContent,
-            { paddingBottom: insets.bottom + 110 },
-          ]}
-        >
-          <View style={styles.feedWrapper}>
-            {feedRows.map((row) => {
-              // 1. 16:9 Widescreen spanning 2 columns and 1 row (100% full width)
-              if (row.type === 'full-width') {
+          {/* Staggered 2-Column + Full-Width Showcase Grid */}
+          <View style={styles.feedGrid}>
+            {rows.map((row) => {
+              if (row.type === 'wide') {
                 return (
-                  <View key={row.id} style={styles.fullWidthCardContainer}>
+                  <View key={row.key} style={styles.wideRow}>
                     <ExploreCard
                       item={row.item}
                       isFlipped={flippedId === row.item.id}
-                      overrideAspectRatio={16 / 9}
-                      onToggleFlip={() =>
-                        setFlippedId(flippedId === row.item.id ? null : row.item.id)
-                      }
-                      onRemixPrompt={handleRemix}
+                      onToggleFlip={(next) => setFlippedId(next ? row.item.id : null)}
                     />
                   </View>
                 );
               }
 
-              // 2. 9:16 Tall portrait paired with 2 stacked 1:1 cards (exact height match)
-              if (row.type === 'tall-portrait') {
-                const { tallItem, stackedTopItem, stackedBottomItem, tallPosition } = row;
-                const isTallLeft = tallPosition === 'left';
-
-                const tallCardComponent = (
-                  <View style={styles.column}>
-                    <ExploreCard
-                      item={tallItem}
-                      isFlipped={flippedId === tallItem.id}
-                      overrideAspectRatio={0.485}
-                      onToggleFlip={() =>
-                        setFlippedId(flippedId === tallItem.id ? null : tallItem.id)
-                      }
-                      onRemixPrompt={handleRemix}
-                    />
-                  </View>
-                );
-
-                const stackedColumnComponent = (
-                  <View style={[styles.column, { gap: 10 }]}>
-                    <ExploreCard
-                      item={stackedTopItem}
-                      isFlipped={flippedId === stackedTopItem.id}
-                      overrideAspectRatio={1.0}
-                      onToggleFlip={() =>
-                        setFlippedId(
-                          flippedId === stackedTopItem.id ? null : stackedTopItem.id
-                        )
-                      }
-                      onRemixPrompt={handleRemix}
-                    />
-                    <ExploreCard
-                      item={stackedBottomItem}
-                      isFlipped={flippedId === stackedBottomItem.id}
-                      overrideAspectRatio={1.0}
-                      onToggleFlip={() =>
-                        setFlippedId(
-                          flippedId === stackedBottomItem.id ? null : stackedBottomItem.id
-                        )
-                      }
-                      onRemixPrompt={handleRemix}
-                    />
-                  </View>
-                );
-
-                return (
-                  <View key={row.id} style={styles.gridRow}>
-                    {isTallLeft ? (
-                      <>
-                        {tallCardComponent}
-                        {stackedColumnComponent}
-                      </>
-                    ) : (
-                      <>
-                        {stackedColumnComponent}
-                        {tallCardComponent}
-                      </>
-                    )}
-                  </View>
-                );
-              }
-
-              // 3. Standard 2-column row (both ratio 1.0, exact equal height, zero gap)
               return (
-                <View key={row.id} style={styles.gridRow}>
-                  <View style={styles.column}>
+                <View key={row.key} style={styles.pairRow}>
+                  <View style={styles.pairColLeft}>
                     <ExploreCard
-                      item={row.leftItem}
-                      isFlipped={flippedId === row.leftItem.id}
-                      overrideAspectRatio={1.0}
-                      onToggleFlip={() =>
-                        setFlippedId(
-                          flippedId === row.leftItem.id ? null : row.leftItem.id
-                        )
-                      }
-                      onRemixPrompt={handleRemix}
+                      item={row.items[0]}
+                      compact
+                      isFlipped={flippedId === row.items[0].id}
+                      onToggleFlip={(next) => setFlippedId(next ? row.items[0].id : null)}
                     />
                   </View>
-                  <View style={styles.column}>
-                    <ExploreCard
-                      item={row.rightItem}
-                      isFlipped={flippedId === row.rightItem.id}
-                      overrideAspectRatio={1.0}
-                      onToggleFlip={() =>
-                        setFlippedId(
-                          flippedId === row.rightItem.id ? null : row.rightItem.id
-                        )
-                      }
-                      onRemixPrompt={handleRemix}
-                    />
-                  </View>
+                  {row.items[1] ? (
+                    <View style={styles.pairColRight}>
+                      <ExploreCard
+                        item={row.items[1]}
+                        compact
+                        isFlipped={flippedId === row.items[1].id}
+                        onToggleFlip={(next) => setFlippedId(next ? row.items[1].id : null)}
+                      />
+                    </View>
+                  ) : (
+                    <View style={styles.pairColRight} />
+                  )}
                 </View>
               );
             })}
           </View>
-        </ScrollView>
-      </View>
+        </View>
+      </ScrollView>
     </AestheticBackdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  headerContainer: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 10,
+  contentWrapper: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
-  headerTop: {
+  headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingVertical: 10,
+    marginBottom: 14,
+    backgroundColor: 'transparent',
   },
-  titleGroup: {
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
+    flex: 1,
+    paddingRight: 10,
   },
-  headerTitle: {
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconInnerRing: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(178, 255, 89, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(178, 255, 89, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleText: {
     color: '#ffffff',
     fontSize: 22,
-    fontWeight: '700',
-    fontFamily: HELVETICA_BOLD,
-    letterSpacing: -0.5,
-    lineHeight: 25,
+    fontWeight: 'bold',
+    letterSpacing: -0.3,
   },
-  headerSubtitle: {
-    color: 'rgba(229, 255, 31, 0.85)',
-    fontSize: 11.5,
-    fontFamily: HELVETICA_FONT,
-    letterSpacing: -0.2,
+  subtitleText: {
+    color: 'rgba(216, 252, 218, 0.85)',
+    fontSize: 12,
+    marginTop: 1,
   },
-  feedScrollContent: {
-    paddingHorizontal: 10,
-    paddingTop: 4,
+  feedGrid: {
+    gap: 12,
   },
-  feedWrapper: {
-    gap: 10,
-  },
-  fullWidthCardContainer: {
+  wideRow: {
     width: '100%',
   },
-  gridRow: {
+  pairRow: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'stretch',
+    gap: 12,
   },
-  column: {
+  pairColLeft: {
+    flex: 1,
+  },
+  pairColRight: {
     flex: 1,
   },
 });

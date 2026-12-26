@@ -1,7 +1,6 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
-import { createClerkSupabaseClient } from './supabaseClerk';
 
 export interface ChatItem {
   id: string;
@@ -18,6 +17,7 @@ export interface ChatItem {
 }
 
 const STORAGE_KEY = '@givemore_chats_history_v1';
+const MAX_WEB_CHATS = 50;
 
 let dbPromise: Promise<any> | null = null;
 
@@ -54,29 +54,47 @@ async function getSQLiteDb() {
 }
 
 async function safeStorageGetItem(key: string): Promise<string | null> {
-  if (typeof window === 'undefined') return null;
+  if (Platform.OS === 'web' && typeof window === 'undefined') return null;
   return AsyncStorage.getItem(key);
 }
 
 async function safeStorageSetItem(key: string, value: string): Promise<void> {
-  if (typeof window === 'undefined') return;
+  if (Platform.OS === 'web' && typeof window === 'undefined') return;
   return AsyncStorage.setItem(key, value);
 }
 
-export async function saveChat(
-  chat: ChatItem,
-  getToken?: () => Promise<string | null>
-): Promise<void> {
+function sortChatsDesc(list: ChatItem[]): ChatItem[] {
+  return [...list].sort((a, b) => {
+    const timeA = Date.parse(a.createdAt || '') || 0;
+    const timeB = Date.parse(b.createdAt || '') || 0;
+    return timeB - timeA;
+  });
+}
+
+function stripOversizedDataUris(chat: ChatItem): ChatItem {
+  return {
+    ...chat,
+    referenceImages: (chat.referenceImages || []).filter(
+      (img) => typeof img === 'string' && (!img.startsWith('data:') || img.length < 100_000)
+    ),
+  };
+}
+
+export async function saveChat(chat: ChatItem): Promise<void> {
   if (!chat.id) return;
-  const rawTitle = (chat.prompt || chat.activePrompt || 'New generation').trim();
+  const rawTitle = (chat.activePrompt || chat.prompt || 'New generation').trim();
   const title = rawTitle.slice(0, 45) || 'Untitled Generation';
-  const chatToSave: ChatItem = { ...chat, title };
+  const chatToSave: ChatItem = {
+    ...chat,
+    title,
+    createdAt: chat.createdAt || new Date().toISOString(),
+  };
 
   try {
     const db = await getSQLiteDb();
     if (db) {
       await db.runAsync(
-        `INSERT OR REPLACE INTO chats 
+        `INSERT OR REPLACE INTO chats
         (id, title, prompt, active_prompt, image_url, model, aspect_ratio, quality, reference_images, canvas_regions, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
@@ -90,39 +108,50 @@ export async function saveChat(
           chatToSave.quality || 'Balanced',
           JSON.stringify(chatToSave.referenceImages || []),
           JSON.stringify(chatToSave.canvasRegions || []),
-          chatToSave.createdAt || new Date().toISOString()
+          chatToSave.createdAt,
         ]
       );
     } else {
       const stored = await safeStorageGetItem(STORAGE_KEY);
-      let list: ChatItem[] = stored ? JSON.parse(stored) : [];
-      const index = list.findIndex(c => c.id === chatToSave.id);
-      if (index >= 0) {
-        list[index] = chatToSave;
-      } else {
-        list.unshift(chatToSave);
+      let list: ChatItem[] = [];
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) list = parsed;
+        } catch {
+          list = [];
+        }
       }
-      await safeStorageSetItem(STORAGE_KEY, JSON.stringify(list));
+      const filtered = list.filter((c) => c.id !== chatToSave.id);
+      const nextList = sortChatsDesc([chatToSave, ...filtered]).slice(0, MAX_WEB_CHATS);
+
+      try {
+        await safeStorageSetItem(STORAGE_KEY, JSON.stringify(nextList));
+      } catch {
+        // Fallback if inline base64 reference images exceed web localStorage quota
+        const compacted = nextList.map(stripOversizedDataUris);
+        await safeStorageSetItem(STORAGE_KEY, JSON.stringify(compacted));
+      }
     }
 
     // Supabase sync (graceful catch if network offline or table not present)
     try {
-      if (process.env.EXPO_PUBLIC_SUPABASE_URL) {
-        const client = getToken ? createClerkSupabaseClient(getToken) : supabase;
-        if (client) {
-          await client.from('chats').upsert({
-            id: chatToSave.id,
-            title: chatToSave.title,
-            prompt: chatToSave.prompt,
-            active_prompt: chatToSave.activePrompt,
-            image_url: chatToSave.imageUrl,
-            model: chatToSave.model,
-            aspect_ratio: chatToSave.aspectRatio,
-            quality: chatToSave.quality,
-            reference_images: chatToSave.referenceImages,
-            canvas_regions: chatToSave.canvasRegions,
-            created_at: chatToSave.createdAt
-          });
+      if (process.env.EXPO_PUBLIC_SUPABASE_URL && supabase) {
+        const { error } = await supabase.from('chats').upsert({
+          id: chatToSave.id,
+          title: chatToSave.title,
+          prompt: chatToSave.prompt,
+          active_prompt: chatToSave.activePrompt,
+          image_url: chatToSave.imageUrl,
+          model: chatToSave.model,
+          aspect_ratio: chatToSave.aspectRatio,
+          quality: chatToSave.quality,
+          reference_images: chatToSave.referenceImages,
+          canvas_regions: chatToSave.canvasRegions,
+          created_at: chatToSave.createdAt,
+        });
+        if (error) {
+          // Non-fatal: local storage remains source of truth offline
         }
       }
     } catch {
@@ -145,18 +174,20 @@ export async function getChats(limit: number = 10, offset: number = 0): Promise<
         id: r.id,
         title: r.title,
         prompt: r.prompt,
-        activePrompt: r.active_prompt,
-        imageUrl: r.image_url,
+        activePrompt: r.active_prompt || null,
+        imageUrl: r.image_url || null,
         model: r.model,
         aspectRatio: r.aspect_ratio,
         quality: r.quality,
         referenceImages: r.reference_images ? JSON.parse(r.reference_images) : [],
         canvasRegions: r.canvas_regions ? JSON.parse(r.canvas_regions) : [],
-        createdAt: r.created_at
+        createdAt: r.created_at,
       }));
     } else {
       const stored = await safeStorageGetItem(STORAGE_KEY);
-      const list: ChatItem[] = stored ? JSON.parse(stored) : [];
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      const list: ChatItem[] = Array.isArray(parsed) ? sortChatsDesc(parsed) : [];
       return list.slice(offset, offset + limit);
     }
   } catch (err) {
@@ -165,19 +196,34 @@ export async function getChats(limit: number = 10, offset: number = 0): Promise<
   }
 }
 
-export async function getChatCount(): Promise<number> {
+export async function deleteChat(id: string): Promise<void> {
+  if (!id) return;
   try {
     const db = await getSQLiteDb();
     if (db) {
-      const rows: any[] = await db.getAllAsync(`SELECT COUNT(*) as count FROM chats;`);
-      return Number(rows[0]?.count ?? 0);
+      await db.runAsync(`DELETE FROM chats WHERE id = ?;`, [id]);
     } else {
       const stored = await safeStorageGetItem(STORAGE_KEY);
-      const list: ChatItem[] = stored ? JSON.parse(stored) : [];
-      return list.length;
+      if (stored) {
+        const list: ChatItem[] = JSON.parse(stored);
+        const filtered = Array.isArray(list) ? list.filter((c) => c.id !== id) : [];
+        await safeStorageSetItem(STORAGE_KEY, JSON.stringify(filtered));
+      }
     }
   } catch (err) {
-    console.error('Error getting chat count from database:', err);
-    return 0;
+    console.error('Error deleting chat:', err);
+  }
+}
+
+export async function clearChats(): Promise<void> {
+  try {
+    const db = await getSQLiteDb();
+    if (db) {
+      await db.runAsync(`DELETE FROM chats;`);
+    } else if (!(Platform.OS === 'web' && typeof window === 'undefined')) {
+      await AsyncStorage.removeItem(STORAGE_KEY);
+    }
+  } catch (err) {
+    console.error('Error clearing chats:', err);
   }
 }
