@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/immutability, react-hooks/refs, react-hooks/exhaustive-deps */
+/* eslint-disable react-hooks/immutability, react-hooks/refs */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Modal,
@@ -9,6 +9,7 @@ import {
   LayoutChangeEvent,
   StyleSheet,
   Keyboard,
+  Platform,
 } from 'react-native';
 import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -17,6 +18,11 @@ import Animated, {
   runOnJS,
 } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
+import {
+  triggerLightHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+} from '../lib/haptics';
 
 const dismissKeyboard = () => {
   Keyboard.dismiss();
@@ -93,9 +99,10 @@ function RegionItem({
     });
   }, []);
 
-  // Move Gesture (Pan inside region)
+  // Move Gesture (Pan inside region body)
   const moveGesture = React.useMemo(() => {
     return Gesture.Pan()
+      .minDistance(4)
       .onStart(() => {
         'worklet';
         runOnJS(dismissKeyboard)();
@@ -123,8 +130,7 @@ function RegionItem({
           posH.value
         );
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvasWidth, canvasHeight]);
+  }, [canvasWidth, canvasHeight, commitUpdate, posH, posW, posX, posY, startPosX, startPosY]);
 
   // Resize Gesture (Pan on bottom-right handle)
   const resizeGesture = React.useMemo(() => {
@@ -156,8 +162,7 @@ function RegionItem({
           posH.value
         );
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvasWidth, canvasHeight]);
+  }, [canvasWidth, canvasHeight, commitUpdate, posH, posW, posX, posY, startPosH, startPosW]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     position: 'absolute',
@@ -168,47 +173,56 @@ function RegionItem({
   }));
 
   return (
-    <GestureDetector gesture={moveGesture}>
-      <Animated.View
-        collapsable={false}
-        style={animatedStyle}
-        className="rounded-[16px] border-[1.5px] border-[#b2ff59] bg-[#b2ff59]/20 p-2 justify-between z-10 shadow-[0_0_15px_rgba(178,255,89,0.3)]"
-      >
-        {/* Region Header: Badge & Delete Button */}
-        <View className="flex-row items-center justify-between z-20">
-          <View className="w-5 h-5 rounded-full bg-[#b2ff59] items-center justify-center shadow-md">
-            <Text className="text-[10px] font-bold text-[#0b1405] font-mono">{index + 1}</Text>
+    <Animated.View
+      collapsable={false}
+      style={animatedStyle}
+      className="rounded-[16px] border-[1.5px] border-[#b2ff59] bg-[#b2ff59]/20 p-2 justify-between z-10 shadow-[0_0_15px_rgba(178,255,89,0.3)]"
+    >
+      {/* Draggable Region Body (separate from resize handle so gestures don't compete) */}
+      <GestureDetector gesture={moveGesture}>
+        <View collapsable={false} className="flex-1 justify-between">
+          {/* Region Header: Badge & Delete Button */}
+          <View className="flex-row items-center justify-between z-20">
+            <View className="w-5 h-5 rounded-full bg-[#b2ff59] items-center justify-center shadow-md">
+              <Text className="text-[10px] font-bold text-[#0b1405] font-mono">{index + 1}</Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => onRemoveRegion(region.id)}
+              className="w-5 h-5 rounded-full bg-black/80 border border-white/40 items-center justify-center"
+            >
+              <Feather name="x" size={11} color="white" />
+            </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            onPress={() => onRemoveRegion(region.id)}
-            className="w-5 h-5 rounded-full bg-black/80 border border-white/40 items-center justify-center"
-          >
-            <Feather name="x" size={11} color="white" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Text Input for Region Description */}
-        <View className="flex-1 mt-1 justify-start">
-          <TextInput
-            value={region.prompt}
-            onChangeText={(text) => onUpdateRegion({ ...region, prompt: text })}
-            placeholder="e.g. product bottle, warm light"
-            placeholderTextColor="rgba(255, 255, 255, 0.45)"
-            multiline
-            className="text-white text-[11px] font-sans font-semibold p-0 leading-3.5"
-            style={{ textAlignVertical: 'top' }}
-          />
-        </View>
-
-        {/* Resize Handle (Bottom-Right Corner) */}
-        <GestureDetector gesture={resizeGesture}>
-          <View className="absolute bottom-1 right-1 w-6 h-6 items-center justify-center bg-black/70 rounded-full border border-[#b2ff59]/80 z-30">
-            <Feather name="maximize-2" size={10} color="#b2ff59" />
+          {/* Text Input for Region Description */}
+          <View className="flex-1 mt-1 justify-start pr-5">
+            <TextInput
+              value={region.prompt}
+              onChangeText={(text) => onUpdateRegion({ ...region, prompt: text })}
+              placeholder="e.g. product bottle, warm light"
+              placeholderTextColor="rgba(255, 255, 255, 0.45)"
+              multiline
+              className="text-white text-[11px] font-sans font-semibold p-0 leading-3.5"
+              style={[
+                { textAlignVertical: 'top' },
+                Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
+              ]}
+            />
           </View>
-        </GestureDetector>
-      </Animated.View>
-    </GestureDetector>
+        </View>
+      </GestureDetector>
+
+      {/* Resize Handle (Bottom-Right Corner) */}
+      <GestureDetector gesture={resizeGesture}>
+        <View
+          collapsable={false}
+          className="absolute bottom-1 right-1 w-6 h-6 items-center justify-center bg-black/80 rounded-full border border-[#b2ff59]/80 z-30"
+        >
+          <Feather name="maximize-2" size={10} color="#b2ff59" />
+        </View>
+      </GestureDetector>
+    </Animated.View>
   );
 }
 
@@ -275,6 +289,7 @@ export function ReferenceCanvasModal({
       prompt: '',
     };
 
+    triggerLightHaptic();
     setLocalRegions((prev) => [...prev, newRegion]);
   }, []);
 
@@ -327,8 +342,7 @@ export function ReferenceCanvasModal({
         'worklet';
         isDrawing.value = false;
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [currentX, currentY, isDrawing, onDrawFinished, startX, startY]);
 
   const drawingBoxStyle = useAnimatedStyle(() => {
     if (!isDrawing.value) {
@@ -353,14 +367,17 @@ export function ReferenceCanvasModal({
   };
 
   const handleRemoveRegion = (id: string) => {
+    triggerSelectionHaptic();
     setLocalRegions((prev) => prev.filter((r) => r.id !== id));
   };
 
   const clearAll = () => {
+    triggerSelectionHaptic();
     setLocalRegions([]);
   };
 
   const handleDone = () => {
+    triggerSuccessHaptic();
     onSaveRegions(localRegions);
     onClose();
   };
@@ -385,15 +402,15 @@ export function ReferenceCanvasModal({
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View className="flex-1 bg-black/80 justify-end">
-          <View className="bg-[#120d0f] rounded-t-[32px] border-t border-white/10 p-5 pb-8 max-h-[92%] flex-col">
-            
+          <View className="bg-[#120d0f] rounded-t-[32px] border-t border-x border-white/10 p-5 pb-8 max-h-[92%] flex-col w-full max-w-[560px] self-center">
+
             {/* Header */}
             <View className="flex-row items-start justify-between mb-3">
               <View className="flex-1 pr-4">
-                <Text className="text-[20px] font-bold text-white mb-0.5">
+                <Text className="text-[20px] font-bold text-white mb-0.5 font-display">
                   Reference Canvas
                 </Text>
-                <Text className="text-[12.5px] text-[#8a8385] leading-4">
+                <Text className="text-[12.5px] text-[#8a8385] leading-4 font-sans">
                   Drag to draw an area, then drag to move or scale objects.
                 </Text>
               </View>
@@ -419,7 +436,7 @@ export function ReferenceCanvasModal({
                 <GestureDetector gesture={canvasDrawGesture}>
                   <View collapsable={false} style={StyleSheet.absoluteFill} className="w-full h-full">
                     {/* Subtle Grid Dot Background */}
-                    <View style={StyleSheet.absoluteFill} className="opacity-15 flex-row flex-wrap justify-between p-3">
+                    <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} className="opacity-15 flex-row flex-wrap justify-between p-3">
                       {Array.from({ length: 48 }).map((_, i) => (
                         <View key={i} className="w-1.5 h-1.5 rounded-full bg-white/40 m-2" />
                       ))}
@@ -430,6 +447,7 @@ export function ReferenceCanvasModal({
                       style={[
                         drawingBoxStyle,
                         {
+                          pointerEvents: 'none',
                           position: 'absolute',
                           borderRadius: 16,
                           borderWidth: 2,
@@ -443,10 +461,10 @@ export function ReferenceCanvasModal({
 
                     {/* Empty State Overlay */}
                     {localRegions.length === 0 && (
-                      <View className="absolute inset-0 items-center justify-center p-4 pointer-events-none">
-                        <Feather name="edit-3" size={24} color="rgba(178, 255, 89, 0.6)" />
+                      <View className="absolute inset-0 items-center justify-center p-4" style={{ pointerEvents: 'none' }}>
+                        <Feather name="edit-3" size={24} color="#b2ff59" />
                         <Text className="text-white/40 text-xs font-sans font-semibold mt-2 text-center">
-                          Touch & drag anywhere to draw a region
+                          Touch &amp; drag anywhere to draw a region
                         </Text>
                       </View>
                     )}
@@ -454,7 +472,7 @@ export function ReferenceCanvasModal({
                 </GestureDetector>
 
                 {/* Layer 2: Interactive Regions Overlay (positioned as sibling, not nested in Layer 1's GestureDetector) */}
-                <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+                <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>
                   {localRegions.map((region, idx) => (
                     <RegionItem
                       key={region.id}

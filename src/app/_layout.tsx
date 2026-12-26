@@ -1,22 +1,45 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Feather } from '@expo/vector-icons';
-import { router } from "expo-router";
-import { Drawer, DrawerContentScrollView } from "expo-router/drawer";
+import { router } from 'expo-router';
+import { Drawer, DrawerContentScrollView } from 'expo-router/drawer';
 import { useState, useEffect, useCallback } from 'react';
-import { Text, TouchableOpacity, View, ActivityIndicator, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import "../../global.css";
-import { getChats, ChatItem } from '../lib/chatService';
+import {
+  Text,
+  TouchableOpacity,
+  View,
+  ActivityIndicator,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import '../../global.css';
+import { getChats, deleteChat, ChatItem } from '../lib/chatService';
 import { chatEvents } from '../lib/chatEvents';
-
 import { AestheticBackdrop } from '../components/AestheticBackdrop';
+import { triggerLightHaptic, triggerSelectionHaptic } from '../lib/haptics';
 
-function NavItem({ icon, label, badge, onPress }: { icon: any, label: string, badge?: string, onPress?: () => void }) {
+function NavItem({
+  icon,
+  label,
+  badge,
+  active,
+  onPress,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  badge?: string;
+  active?: boolean;
+  onPress?: () => void;
+}) {
   return (
-    <TouchableOpacity 
+    <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
-      className="flex-row items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/[0.03] active:bg-white/[0.08] mb-1.5 border border-white/[0.05]"
+      className={`will-change-pressable flex-row items-center justify-between px-3.5 py-2.5 rounded-xl mb-1.5 border ${
+        active
+          ? 'bg-[#b2ff59]/15 border-[#b2ff59]/40'
+          : 'bg-white/[0.03] border-white/[0.05]'
+      }`}
     >
       <View className="flex-row items-center gap-3">
         <Feather name={icon} size={17} color="#b2ff59" />
@@ -38,6 +61,8 @@ function CustomDrawerContent(props: any) {
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  const activeRouteName = props.state?.routes?.[props.state?.index]?.name;
+
   const fetchInitialChats = useCallback(async () => {
     const initial = await getChats(10, 0);
     setHistory(initial);
@@ -51,7 +76,7 @@ function CustomDrawerContent(props: any) {
     const nextPage = page + 1;
     const more = await getChats(10, nextPage * 10);
     if (more.length > 0) {
-      setHistory(prev => [...prev, ...more]);
+      setHistory((prev) => [...prev, ...more]);
       setPage(nextPage);
       setHasMore(more.length === 10);
     } else {
@@ -61,52 +86,73 @@ function CustomDrawerContent(props: any) {
   };
 
   useEffect(() => {
-    const load = async () => {
-      await fetchInitialChats();
+    let active = true;
+    const loadInitial = async () => {
+      const initial = await getChats(10, 0);
+      if (!active) return;
+      setHistory(initial);
+      setPage(0);
+      setHasMore(initial.length === 10);
     };
-    void load();
+    void loadInitial();
     const unsub = chatEvents.subscribe((event) => {
-      if (event.type === 'CHAT_SAVED' || event.type === 'NEW_CHAT') {
+      if (
+        event.type === 'CHAT_SAVED' ||
+        event.type === 'NEW_CHAT' ||
+        event.type === 'CHATS_CLEARED'
+      ) {
         void fetchInitialChats();
       }
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [fetchInitialChats]);
 
   const handleNewChat = () => {
+    triggerLightHaptic();
     chatEvents.emitNewChat();
     props.navigation.navigate('index');
     props.navigation.closeDrawer();
   };
 
   const handleSelectChat = (chatItem: ChatItem) => {
+    triggerSelectionHaptic();
     chatEvents.emitLoadChat(chatItem);
     props.navigation.navigate('index');
     props.navigation.closeDrawer();
+  };
+
+  const handleDeleteChat = async (id: string) => {
+    triggerLightHaptic();
+    await deleteChat(id);
+    setHistory((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
     const isCloseToBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 50;
     if (isCloseToBottom) {
-      fetchMoreChats();
+      void fetchMoreChats();
     }
   };
 
   return (
     <AestheticBackdrop
       gradientColors={['#050906', '#0b140c', '#040705']}
-      fullWindowAlign={true}
+      fullWindowAlign={false}
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
     >
-      <DrawerContentScrollView 
-        {...props} 
-        contentContainerStyle={{ paddingHorizontal: 16 }}
+      <DrawerContentScrollView
+        {...props}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 }}
         onScroll={handleScroll}
         scrollEventThrottle={200}
       >
         {/* Logo */}
-        <View className="px-2 pb-8">
+        <View className="px-2 pb-6">
           <Text className="text-[22px] font-bold leading-tight text-white font-display">give more</Text>
           <Text className="text-[22px] font-bold leading-tight text-[#b2ff59] font-display">—context</Text>
         </View>
@@ -114,6 +160,7 @@ function CustomDrawerContent(props: any) {
         {/* New Generation Button */}
         <TouchableOpacity
           onPress={handleNewChat}
+          activeOpacity={0.8}
           className="flex-row items-center gap-3 px-3 py-3 mb-5 rounded-[16px] bg-[#b2ff59]/15 border border-[#b2ff59]/40"
         >
           <View className="w-[30px] h-[30px] rounded-full bg-[#b2ff59] items-center justify-center shadow-lg shadow-[#b2ff59]/40">
@@ -124,33 +171,69 @@ function CustomDrawerContent(props: any) {
 
         {/* Nav Items */}
         <View className="flex-col gap-1">
-          <NavItem icon="compass" label="Explore" onPress={() => router.push('/(tabs)/explore')} />
-          <NavItem icon="settings" label="Settings" onPress={() => router.push('/(tabs)/settings')} />
+          <NavItem
+            icon="zap"
+            label="Studio"
+            active={activeRouteName === 'index'}
+            onPress={() => {
+              props.navigation.navigate('index');
+              props.navigation.closeDrawer();
+            }}
+          />
+          <NavItem
+            icon="compass"
+            label="Explore"
+            onPress={() => {
+              props.navigation.closeDrawer();
+              router.push('/(tabs)/explore');
+            }}
+          />
+          <NavItem
+            icon="settings"
+            label="Settings"
+            onPress={() => {
+              props.navigation.closeDrawer();
+              router.push('/(tabs)/settings');
+            }}
+          />
         </View>
 
         {/* History Header & List */}
-        {history.length > 0 && (
+        <View className="h-[1px] bg-white/10 my-4 mx-2" />
+        <Text className="px-2 mb-2 text-[10px] font-bold uppercase tracking-widest text-[#8a8385] font-display">
+          Recent Generations ({history.length})
+        </Text>
+
+        {history.length > 0 ? (
           <>
-            <View className="h-[1px] bg-white/10 my-4 mx-2" />
-            <Text className="px-2 mb-2 text-[10px] font-bold uppercase tracking-widest text-[#8a8385] font-display">
-              Recent Generations ({history.length})
-            </Text>
             {history.map((chat) => (
-              <TouchableOpacity 
-                key={chat.id} 
-                onPress={() => handleSelectChat(chat)}
-                className="flex-row items-center gap-2.5 px-3 py-2.5 mb-1 rounded-[14px] bg-white/5 border border-white/5 active:bg-white/10"
+              <View
+                key={chat.id}
+                className="flex-row items-center gap-2 px-3 py-2.5 mb-1.5 rounded-[14px] bg-white/5 border border-white/5"
               >
-                <Feather name="message-square" size={15} color="#b2ff59" />
-                <View className="flex-1 overflow-hidden">
-                  <Text className="text-[13px] font-medium text-white font-sans" numberOfLines={1}>
-                    {chat.title}
-                  </Text>
-                  <Text className="text-[10px] font-semibold text-[#8a8385] mt-0.5 uppercase tracking-wider font-mono">
-                    {chat.model} · {new Date(chat.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleSelectChat(chat)}
+                  activeOpacity={0.75}
+                  className="flex-1 flex-row items-center gap-2.5 overflow-hidden"
+                >
+                  <Feather name="message-square" size={15} color="#b2ff59" />
+                  <View className="flex-1 overflow-hidden">
+                    <Text className="text-[13px] font-medium text-white font-sans" numberOfLines={1}>
+                      {chat.title}
+                    </Text>
+                    <Text className="text-[10px] font-semibold text-[#8a8385] mt-0.5 uppercase tracking-wider font-mono">
+                      {chat.model} · {new Date(chat.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => void handleDeleteChat(chat.id)}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  className="w-6 h-6 rounded-full items-center justify-center bg-white/5"
+                >
+                  <Feather name="x" size={12} color="#8a8385" />
+                </TouchableOpacity>
+              </View>
             ))}
             {loadingMore && (
               <View className="py-3 items-center">
@@ -158,22 +241,34 @@ function CustomDrawerContent(props: any) {
               </View>
             )}
           </>
+        ) : (
+          <View className="px-3 py-4 rounded-[14px] bg-white/[0.03] border border-white/[0.05]">
+            <Text className="text-[12px] text-[#8a8385] font-sans leading-4">
+              Your saved generations will appear here for quick remixing.
+            </Text>
+          </View>
         )}
-
       </DrawerContentScrollView>
 
       {/* Account Bottom */}
-      <View className="p-4 border-t border-white/5 mb-4">
-        <View className="flex-row items-center gap-3 px-3 py-3 rounded-[16px] bg-white/5 border border-white/10">
+      <View className="p-4 border-t border-white/5 mb-2">
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => {
+            props.navigation.closeDrawer();
+            router.push('/(auth)/signin');
+          }}
+          className="flex-row items-center gap-3 px-3 py-3 rounded-[16px] bg-white/5 border border-white/10"
+        >
           <View className="w-[34px] h-[34px] rounded-full bg-[#182813] items-center justify-center border border-[#b2ff59]/40">
             <Text className="text-[12.5px] font-bold text-[#b2ff59] font-display">KV</Text>
           </View>
           <View className="flex-1">
             <Text className="text-[12.5px] font-bold text-white font-display">Krishna</Text>
-            <Text className="text-[10.5px] font-bold text-[#b2ff59] mt-0.5 font-sans">Pro plan</Text>
+            <Text className="text-[10.5px] font-bold text-[#b2ff59] mt-0.5 font-sans">Pro plan · Account</Text>
           </View>
           <Feather name="chevron-right" size={15} color="#8a8385" />
-        </View>
+        </TouchableOpacity>
       </View>
     </AestheticBackdrop>
   );
@@ -193,7 +288,7 @@ export default function RootLayout() {
           },
           sceneStyle: {
             backgroundColor: '#050906',
-          }
+          },
         }}
       >
         <Drawer.Screen name="index" />

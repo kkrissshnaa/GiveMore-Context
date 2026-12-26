@@ -30,7 +30,7 @@ export function AestheticBackdrop({
 
       {/* 100% Native-Compatible PNG Film Grain Noise Texture (Grain: 0.2) */}
       {showGrain && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
           <Image
             source={require('../../assets/images/grain_noise.png')}
             style={{

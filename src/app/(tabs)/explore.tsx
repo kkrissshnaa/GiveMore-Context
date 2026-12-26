@@ -1,293 +1,227 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   ScrollView,
-  FlatList,
   StatusBar,
   StyleSheet,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from 'expo-router';
 import { AestheticBackdrop } from '../../components/AestheticBackdrop';
 import { ExploreCard } from '../../components/ExploreCard';
 import { EXPLORE_ITEMS, ExploreItem } from '../../data/exploreData';
+import { triggerLightHaptic } from '../../lib/haptics';
 
-const CATEGORIES = [
-  'All',
-  'Graphic Art',
-  'Noir & Comic',
-  'Cinematic',
-  'Minimalist',
-];
+type FeedRow =
+  | { type: 'pair'; key: string; items: ExploreItem[] }
+  | { type: 'wide'; key: string; item: ExploreItem };
 
 export default function Explore() {
   const insets = useSafeAreaInsets();
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const navigation = useNavigation();
+  const [flippedId, setFlippedId] = useState<string | null>(null);
 
-  const filteredItems = useMemo(() => {
-    return EXPLORE_ITEMS.filter((item) => {
-      const matchesCategory =
-        selectedCategory === 'All' || item.category === selectedCategory;
-      const q = searchQuery.toLowerCase().trim();
-      const matchesQuery =
-        !q ||
-        item.prompt.toLowerCase().includes(q) ||
-        item.title.toLowerCase().includes(q) ||
-        item.creator.name.toLowerCase().includes(q) ||
-        item.model.toLowerCase().includes(q);
+  const rows = useMemo<FeedRow[]>(() => {
+    const result: FeedRow[] = [];
+    let pendingPair: ExploreItem[] = [];
 
-      return matchesCategory && matchesQuery;
-    });
-  }, [selectedCategory, searchQuery]);
+    for (const item of EXPLORE_ITEMS) {
+      if (item.aspectRatio === '16:9') {
+        if (pendingPair.length > 0) {
+          result.push({
+            type: 'pair',
+            key: `pair-${pendingPair.map((p) => p.id).join('-')}`,
+            items: pendingPair,
+          });
+          pendingPair = [];
+        }
+        result.push({ type: 'wide', key: `wide-${item.id}`, item });
+      } else {
+        pendingPair.push(item);
+        if (pendingPair.length === 2) {
+          result.push({
+            type: 'pair',
+            key: `pair-${pendingPair.map((p) => p.id).join('-')}`,
+            items: pendingPair,
+          });
+          pendingPair = [];
+        }
+      }
+    }
+
+    if (pendingPair.length > 0) {
+      result.push({
+        type: 'pair',
+        key: `pair-${pendingPair.map((p) => p.id).join('-')}`,
+        items: pendingPair,
+      });
+    }
+
+    return result;
+  }, []);
+
+  const toggleDrawer = () => {
+    triggerLightHaptic();
+    const parent = navigation.getParent() as any;
+    if (parent?.toggleDrawer) {
+      parent.toggleDrawer();
+    } else if ((navigation as any).toggleDrawer) {
+      (navigation as any).toggleDrawer();
+    }
+  };
 
   return (
     <AestheticBackdrop style={{ flex: 1 }}>
       <StatusBar barStyle="light-content" />
 
-      <View style={{ flex: 1, paddingTop: insets.top }}>
-        {/* Header Bar */}
-        <View style={styles.headerBar}>
-          <View style={styles.headerTop}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          paddingTop: insets.top + 10,
+          paddingHorizontal: 14,
+          paddingBottom: insets.bottom + 108,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.contentWrapper}>
+          {/* Transparent Floating Header */}
+          <View style={styles.headerBar}>
             <View style={styles.titleRow}>
-              <View style={styles.iconCircle}>
-                <Feather name="compass" size={20} color="#b2ff59" />
-              </View>
-              <View>
+              <TouchableOpacity
+                onPress={toggleDrawer}
+                activeOpacity={0.75}
+                style={styles.iconCircle}
+              >
+                <View style={styles.iconInnerRing}>
+                  <Feather name="compass" size={18} color="#b2ff59" />
+                </View>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.titleText}>Explore</Text>
                 <Text style={styles.subtitleText}>
-                  Tap card to flip prompt · Double tap to like
+                  Discover &amp; remix community creations
                 </Text>
               </View>
             </View>
-
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
-                {EXPLORE_ITEMS.length} Generations
-              </Text>
-            </View>
           </View>
 
-          {/* Search Box */}
-          <View style={styles.searchBox}>
-            <Feather name="search" size={16} color="#9ca3af" style={{ marginRight: 8 }} />
-            <TextInput
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search prompts, creators, or models..."
-              placeholderTextColor="#6b7280"
-              style={styles.searchInput}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Feather name="x-circle" size={16} color="#9ca3af" />
-              </TouchableOpacity>
-            )}
-          </View>
+          {/* Staggered 2-Column + Full-Width Showcase Grid */}
+          <View style={styles.feedGrid}>
+            {rows.map((row) => {
+              if (row.type === 'wide') {
+                return (
+                  <View key={row.key} style={styles.wideRow}>
+                    <ExploreCard
+                      item={row.item}
+                      isFlipped={flippedId === row.item.id}
+                      onToggleFlip={(next) => setFlippedId(next ? row.item.id : null)}
+                    />
+                  </View>
+                );
+              }
 
-          {/* Category Pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingBottom: 2 }}
-          >
-            {CATEGORIES.map((cat) => {
-              const isActive = selectedCategory === cat;
               return (
-                <TouchableOpacity
-                  key={cat}
-                  onPress={() => setSelectedCategory(cat)}
-                  style={[
-                    styles.categoryChip,
-                    isActive ? styles.chipActive : styles.chipInactive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: isActive ? '#0b1405' : '#9ca3af' },
-                    ]}
-                  >
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
+                <View key={row.key} style={styles.pairRow}>
+                  <View style={styles.pairColLeft}>
+                    <ExploreCard
+                      item={row.items[0]}
+                      compact
+                      isFlipped={flippedId === row.items[0].id}
+                      onToggleFlip={(next) => setFlippedId(next ? row.items[0].id : null)}
+                    />
+                  </View>
+                  {row.items[1] ? (
+                    <View style={styles.pairColRight}>
+                      <ExploreCard
+                        item={row.items[1]}
+                        compact
+                        isFlipped={flippedId === row.items[1].id}
+                        onToggleFlip={(next) => setFlippedId(next ? row.items[1].id : null)}
+                      />
+                    </View>
+                  ) : (
+                    <View style={styles.pairColRight} />
+                  )}
+                </View>
               );
             })}
-          </ScrollView>
+          </View>
         </View>
-
-        {/* Feed List */}
-        <FlatList
-          data={filteredItems}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <ExploreCard item={item} />}
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingTop: 16,
-            paddingBottom: insets.bottom + 80,
-          }}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <View style={styles.emptyIconCircle}>
-                <Feather name="search" size={24} color="#b2ff59" />
-              </View>
-              <Text style={styles.emptyTitle}>No generations found</Text>
-              <Text style={styles.emptySub}>
-                No community posts match "{searchQuery}". Try searching for another style or prompt.
-              </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setSearchQuery('');
-                  setSelectedCategory('All');
-                }}
-                style={styles.clearButton}
-              >
-                <Text style={styles.clearButtonText}>Clear Filters</Text>
-              </TouchableOpacity>
-            </View>
-          }
-        />
-      </View>
+      </ScrollView>
     </AestheticBackdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  headerBar: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    backgroundColor: 'rgba(5, 9, 6, 0.95)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+  contentWrapper: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
-  headerTop: {
+  headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+    backgroundColor: 'transparent',
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flex: 1,
+    paddingRight: 10,
   },
   iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconInnerRing: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: 'rgba(178, 255, 89, 0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(178, 255, 89, 0.35)',
+    borderColor: 'rgba(178, 255, 89, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   titleText: {
     color: '#ffffff',
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: 'bold',
+    letterSpacing: -0.3,
   },
   subtitleText: {
-    color: '#9ca3af',
-    fontSize: 11,
+    color: 'rgba(216, 252, 218, 0.85)',
+    fontSize: 12,
     marginTop: 1,
   },
-  countBadge: {
-    backgroundColor: 'rgba(178, 255, 89, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(178, 255, 89, 0.35)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+  feedGrid: {
+    gap: 12,
   },
-  countBadgeText: {
-    color: '#b2ff59',
-    fontSize: 11,
-    fontWeight: 'bold',
-    fontFamily: 'monospace',
+  wideRow: {
+    width: '100%',
   },
-  searchBox: {
+  pairRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    marginBottom: 12,
+    alignItems: 'stretch',
+    gap: 12,
   },
-  searchInput: {
+  pairColLeft: {
     flex: 1,
-    color: '#ffffff',
-    fontSize: 13,
-    padding: 0,
   },
-  categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  chipActive: {
-    backgroundColor: '#b2ff59',
-    borderColor: '#b2ff59',
-  },
-  chipInactive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  emptyContainer: {
-    paddingVertical: 48,
-    paddingHorizontal: 24,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 24,
-  },
-  emptyIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(178, 255, 89, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(178, 255, 89, 0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  emptyTitle: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  emptySub: {
-    color: '#9ca3af',
-    fontSize: 12,
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  clearButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: '#b2ff59',
-  },
-  clearButtonText: {
-    color: '#0b1405',
-    fontSize: 12,
-    fontWeight: 'bold',
+  pairColRight: {
+    flex: 1,
   },
 });

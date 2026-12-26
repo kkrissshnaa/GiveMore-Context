@@ -1,11 +1,110 @@
-import { Text, View } from 'react-native'
+import { useState } from 'react';
+import { Text, View, TextInput, TouchableOpacity, Platform } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { AestheticBackdrop } from '../../components/AestheticBackdrop';
+import { supabase } from '../../../lib/supabase';
 
-const signin = () => {
+export default function SignIn() {
+  const insets = useSafeAreaInsets();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleSignIn = async () => {
+    if (!email.trim() || !password) {
+      setStatus('Please enter your email and password.');
+      return;
+    }
+    setLoading(true);
+    setStatus(null);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        setStatus(error.message);
+      } else {
+        router.replace('/');
+      }
+    } catch (err: any) {
+      setStatus(err?.message || 'Unable to sign in right now.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <View>
-      <Text>signin</Text>
-    </View>
-  )
-}
+    <AestheticBackdrop style={{ paddingTop: insets.top, paddingHorizontal: 16 }}>
+      <View className="flex-1 justify-center w-full max-w-[420px] self-center">
+        <TouchableOpacity
+          onPress={() => router.replace('/')}
+          className="flex-row items-center gap-2 mb-6 self-start px-3 py-1.5 rounded-full bg-white/10 border border-white/15"
+        >
+          <Feather name="arrow-left" size={14} color="#b2ff59" />
+          <Text className="text-white text-xs font-semibold font-sans">Back to Studio</Text>
+        </TouchableOpacity>
 
-export default signin
+        <View className="p-6 rounded-[28px] bg-[#091209]/90 border border-white/20 shadow-2xl">
+          <Text className="text-[11px] font-bold tracking-widest uppercase text-[#b2ff59] font-mono mb-1">
+            GiveMore-Context
+          </Text>
+          <Text className="text-2xl font-bold text-white font-display mb-1">Welcome back</Text>
+          <Text className="text-xs text-[#9ca3af] font-sans mb-6">
+            Sign in to sync your prompt history and canvas layouts across devices.
+          </Text>
+
+          <Text className="text-[10px] font-bold uppercase tracking-widest text-[#8a8385] mb-1.5 font-display">
+            Email
+          </Text>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@studio.dev"
+            placeholderTextColor="#6b7280"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            className="px-4 py-3 rounded-2xl bg-white/5 border border-white/15 text-white text-sm mb-4 font-sans"
+            style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null}
+          />
+
+          <Text className="text-[10px] font-bold uppercase tracking-widest text-[#8a8385] mb-1.5 font-display">
+            Password
+          </Text>
+          <TextInput
+            value={password}
+            onChangeText={setPassword}
+            placeholder="••••••••"
+            placeholderTextColor="#6b7280"
+            secureTextEntry
+            className="px-4 py-3 rounded-2xl bg-white/5 border border-white/15 text-white text-sm mb-4 font-sans"
+            style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null}
+          />
+
+          {status && (
+            <Text className="text-red-300 text-xs font-sans mb-3">{status}</Text>
+          )}
+
+          <TouchableOpacity
+            onPress={() => void handleSignIn()}
+            disabled={loading}
+            className="py-3.5 rounded-full bg-[#b2ff59] items-center justify-center mb-4"
+          >
+            <Text className="text-[#0b1405] text-sm font-bold font-display">
+              {loading ? 'Signing in...' : 'Sign In'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => router.push('/(auth)/signup')} className="items-center">
+            <Text className="text-xs text-[#9ca3af] font-sans">
+              New here? <Text className="text-[#b2ff59] font-bold">Create an account</Text>
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </AestheticBackdrop>
+  );
+}
