@@ -17,6 +17,8 @@ import { getChats, deleteChat, ChatItem } from '../lib/chatService';
 import { chatEvents } from '../lib/chatEvents';
 import { AestheticBackdrop } from '../components/AestheticBackdrop';
 import { triggerLightHaptic, triggerSelectionHaptic } from '../lib/haptics';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import type { Session } from '@supabase/supabase-js';
 
 function NavItem({
   icon,
@@ -60,6 +62,7 @@ function CustomDrawerContent(props: any) {
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
 
   const activeRouteName = props.state?.routes?.[props.state?.index]?.name;
 
@@ -109,6 +112,21 @@ function CustomDrawerContent(props: any) {
       unsub();
     };
   }, [fetchInitialChats]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) setSession(data.session ?? null);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession ?? null);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   const handleNewChat = () => {
     triggerLightHaptic();
@@ -252,23 +270,69 @@ function CustomDrawerContent(props: any) {
 
       {/* Account Bottom */}
       <View className="p-4 border-t border-white/5 mb-2">
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            props.navigation.closeDrawer();
-            router.push('/(auth)/signin');
-          }}
-          className="flex-row items-center gap-3 px-3 py-3 rounded-[16px] bg-white/5 border border-white/10"
-        >
-          <View className="w-[34px] h-[34px] rounded-full bg-[#182813] items-center justify-center border border-[#b2ff59]/40">
-            <Text className="text-[12.5px] font-bold text-[#b2ff59] font-display">KV</Text>
-          </View>
-          <View className="flex-1">
-            <Text className="text-[12.5px] font-bold text-white font-display">Krishna</Text>
-            <Text className="text-[10.5px] font-bold text-[#b2ff59] mt-0.5 font-sans">Pro plan · Account</Text>
-          </View>
-          <Feather name="chevron-right" size={15} color="#8a8385" />
-        </TouchableOpacity>
+        {(() => {
+          const user = session?.user;
+          const displayName =
+            (user?.user_metadata?.full_name as string | undefined)?.trim() ||
+            user?.email?.split('@')[0] ||
+            'Guest Studio';
+          const subtitle = user?.email || 'Sign in to sync history';
+          const initials = displayName
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase() || '')
+            .join('') || 'GM';
+
+          return (
+            <View className="flex-row items-center gap-2 px-3 py-3 rounded-[16px] bg-white/5 border border-white/10">
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  triggerLightHaptic();
+                  props.navigation.closeDrawer();
+                  router.push('/(auth)/signin');
+                }}
+                className="flex-1 flex-row items-center gap-3 overflow-hidden"
+              >
+                <View className="w-[34px] h-[34px] rounded-full bg-[#182813] items-center justify-center border border-[#b2ff59]/40">
+                  <Text className="text-[12.5px] font-bold text-[#b2ff59] font-display">{initials}</Text>
+                </View>
+                <View className="flex-1 overflow-hidden">
+                  <Text className="text-[12.5px] font-bold text-white font-display" numberOfLines={1}>
+                    {displayName}
+                  </Text>
+                  <Text className="text-[10.5px] font-bold text-[#b2ff59] mt-0.5 font-sans" numberOfLines={1}>
+                    {subtitle}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {user ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    triggerLightHaptic();
+                    void supabase.auth.signOut();
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  className="w-8 h-8 rounded-full bg-white/5 border border-white/10 items-center justify-center"
+                >
+                  <Feather name="log-out" size={14} color="#b2ff59" />
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => {
+                    triggerLightHaptic();
+                    props.navigation.closeDrawer();
+                    router.push('/(auth)/signin');
+                  }}
+                >
+                  <Feather name="chevron-right" size={15} color="#8a8385" />
+                </TouchableOpacity>
+              )}
+            </View>
+          );
+        })()}
       </View>
     </AestheticBackdrop>
   );
