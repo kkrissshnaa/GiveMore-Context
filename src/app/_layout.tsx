@@ -1,5 +1,6 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Feather } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Drawer, DrawerContentScrollView } from 'expo-router/drawer';
 import { useState, useEffect, useCallback } from 'react';
@@ -170,9 +171,14 @@ function CustomDrawerContent(props: any) {
         scrollEventThrottle={200}
       >
         {/* Logo */}
-        <View className="px-2 pb-6">
-          <Text className="text-[22px] font-bold leading-tight text-white font-display">give more</Text>
-          <Text className="text-[22px] font-bold leading-tight text-[#b2ff59] font-display">—context</Text>
+        <View className="px-1 pt-1 pb-5 items-start">
+          <Image
+            source={require('../../assets/images/logo-wordmark.png')}
+            style={{ width: 148, height: 60 }}
+            contentFit="contain"
+            transition={0}
+            accessibilityLabel="GiveMore Context"
+          />
         </View>
 
         {/* New Generation Button */}
