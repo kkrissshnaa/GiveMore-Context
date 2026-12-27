@@ -1,6 +1,12 @@
-# GiveMore-Context
+<p align="center">
+  <img src="assets/images/icon.png" width="140" alt="GiveMore-Context Logo" />
+</p>
 
-Cross-platform AI image generation studio built with Expo (SDK 57), React Native, NativeWind, and local ComfyUI workflows for free, open-weight inference with spatial composition control.
+<h1 align="center">GiveMore-Context</h1>
+
+<p align="center">
+  Cross-platform AI image generation studio built with Expo (SDK 57), React Native, NativeWind, and local ComfyUI workflows for free, open-weight inference with spatial composition control.
+</p>
 
 ## Showcase
 
