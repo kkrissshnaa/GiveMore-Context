@@ -1,25 +1,32 @@
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Feather } from '@expo/vector-icons';
+import type { Session } from '@supabase/supabase-js';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Drawer, DrawerContentScrollView } from 'expo-router/drawer';
-import { useState, useEffect, useCallback } from 'react';
+import * as SplashScreen from 'expo-splash-screen';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
   Text,
   TouchableOpacity,
   View,
-  ActivityIndicator,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import '../../global.css';
-import { getChats, deleteChat, ChatItem } from '../lib/chatService';
-import { chatEvents } from '../lib/chatEvents';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { AestheticBackdrop } from '../components/AestheticBackdrop';
+import { AppSplashOverlay } from '../components/AppSplashOverlay';
+import { chatEvents } from '../lib/chatEvents';
+import { ChatItem, deleteChat, getChats } from '../lib/chatService';
 import { triggerLightHaptic, triggerSelectionHaptic } from '../lib/haptics';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import type { Session } from '@supabase/supabase-js';
+
+if (Platform.OS !== 'web' || typeof window !== 'undefined') {
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+}
 
 function NavItem({
   icon,
@@ -38,11 +45,10 @@ function NavItem({
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
-      className={`will-change-pressable flex-row items-center justify-between px-3.5 py-2.5 rounded-xl mb-1.5 border ${
-        active
-          ? 'bg-[#b2ff59]/15 border-[#b2ff59]/40'
-          : 'bg-white/[0.03] border-white/[0.05]'
-      }`}
+      className={`will-change-pressable flex-row items-center justify-between px-3.5 py-2.5 rounded-xl mb-1.5 border ${active
+        ? 'bg-[#b2ff59]/15 border-[#b2ff59]/40'
+        : 'bg-white/[0.03] border-white/[0.05]'
+        }`}
     >
       <View className="flex-row items-center gap-3">
         <Feather name={icon} size={17} color="#b2ff59" />
@@ -174,7 +180,7 @@ function CustomDrawerContent(props: any) {
         <View className="px-1 pt-1 pb-5 items-start">
           <Image
             source={require('../../assets/images/logo-wordmark.png')}
-            style={{ width: 124, height: 50 }}
+            style={{ width: 135, height: 60 }}
             contentFit="contain"
             transition={0}
             accessibilityLabel="GiveMore Context"
@@ -345,6 +351,23 @@ function CustomDrawerContent(props: any) {
 }
 
 export default function RootLayout() {
+  const [showSplashOverlay, setShowSplashOverlay] = useState(true);
+
+  useEffect(() => {
+    try {
+      if (Platform.OS !== 'web') {
+        SplashScreen.setOptions({ duration: 250, fade: true });
+      }
+    } catch {
+      // Ignore if host runtime (e.g. Expo Go) does not implement setOptions
+    }
+    void SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  const handleSplashFinish = useCallback(() => {
+    setShowSplashOverlay(false);
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Drawer
@@ -366,6 +389,7 @@ export default function RootLayout() {
         <Drawer.Screen name="(auth)/signup" />
         <Drawer.Screen name="(tabs)" />
       </Drawer>
+      {showSplashOverlay && <AppSplashOverlay onFinish={handleSplashFinish} />}
     </GestureHandlerRootView>
   );
 }
