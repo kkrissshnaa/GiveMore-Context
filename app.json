@@ -17,7 +17,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.kkrissshnaa.GiveMoreContext"
     },
     "web": {
       "output": "server",
@@ -33,13 +34,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#050B06",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 240,
+          "backgroundColor": "#142215",
+          "image": "./assets/images/icon.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#050B06",
-            "image": "./assets/images/splash-icon.png"
+            "backgroundColor": "#142215",
+            "image": "./assets/images/icon.png"
           }
         }
       ],
@@ -52,6 +53,20 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "origin": "https://givemorecontext.expo.app"
+      },
+      "eas": {
+        "projectId": "53c2e7f7-b718-4013-90bb-b44325caef5a"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/53c2e7f7-b718-4013-90bb-b44325caef5a"
     }
   }
 }
