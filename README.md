@@ -8,6 +8,8 @@ Cross-platform AI image generation studio built with Expo (SDK 57), React Native
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | <img src="assets/screenshots/studio-home.jpg" width="215" alt="Studio Home" /> | <img src="assets/screenshots/studio-controls.jpg" width="215" alt="Model, Aspect Ratio, and Quality Controls" /> | <img src="assets/screenshots/reference-canvas.jpg" width="215" alt="Reference Canvas" /> | <img src="assets/screenshots/generation-active.jpg" width="215" alt="Active Generation with Reference Canvas" /> | <img src="assets/screenshots/explore-feed.jpg" width="215" alt="Explore Community Feed" /> | <img src="assets/screenshots/drawer-navigation.jpg" width="215" alt="Side Navigation Drawer" /> | <img src="assets/screenshots/settings-backend.jpg" width="215" alt="Settings and ComfyUI Backend Status" /> |
 
+**Try the Android App:** [Download & Install Preview APK on Expo EAS](https://expo.dev/accounts/kkrissshnaa/projects/GiveMore-Context/builds/da21bbcd-a1a5-4d89-b1e7-3c471b011cd2)
+
 ---
 
 ## App Features
@@ -18,7 +20,7 @@ Cross-platform AI image generation studio built with Expo (SDK 57), React Native
 - **Explore Feed:** Responsive showcase grid with tap-to-flip scrollable prompt backs (`Copy` / `Remix`), double-tap hearts, and bottom-bar **Like** & **Share**.
 - **Drawer & History:** Paginated generation history (`expo-sqlite` on mobile, `AsyncStorage` on web, optional Supabase sync) with one-tap restore and deletion.
 - **Auth & Prompt Guard:** Email/password Supabase Sign In & Sign Up with keyboard-responsive forms, session reset on sign-out, and auth redirect on prompt submit.
-- **Settings & Polish:** Toggles for **Haptic Feedback** and **Auto-Save Generations**, live ComfyUI connection check, history clearing, and a launch splash screen matching the Studio backdrop.
+- **Settings & Polish:** Toggles for **Haptic Feedback** and **Auto-Save Generations**, live ComfyUI connection check, history clearing, and a static app-icon splash screen.
 
 ---
 
@@ -96,7 +98,15 @@ python main.py --listen 0.0.0.0 --port 8188
 
 ## Running the App
 
-### 1. Install Dependencies
+### Option A: Install Android Preview APK
+Install the prebuilt Android APK directly on a device to test the app:
+- [Download APK (Expo EAS Build)](https://expo.dev/accounts/kkrissshnaa/projects/GiveMore-Context/builds/da21bbcd-a1a5-4d89-b1e7-3c471b011cd2)
+
+> Note: To generate images on a physical device, start ComfyUI with `--listen 0.0.0.0 --port 8188` on the same Wi-Fi network.
+
+### Option B: Run From Source
+
+#### 1. Install Dependencies
 ```bash
 bun install
 # or: npm install
