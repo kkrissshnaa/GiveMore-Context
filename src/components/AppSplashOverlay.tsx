@@ -14,16 +14,16 @@ interface AppSplashOverlayProps {
 }
 
 /**
- * Full-screen branded launch overlay combining the Studio generation mesh
- * backdrop (NeatGreenGradient + film grain) with the GiveMore CONTEXT logo.
+ * Full-screen startup splash overlay presenting the GiveMore CONTEXT logo
+ * image (with its dark textured background) over the Studio mesh backdrop.
  */
 export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
   const { width } = useWindowDimensions();
   const [fadingOut, setFadingOut] = useState(false);
 
   const overlayOpacity = useSharedValue(1);
-  const logoOpacity = useSharedValue(0.82);
-  const logoScale = useSharedValue(0.94);
+  const logoOpacity = useSharedValue(0.85);
+  const logoScale = useSharedValue(0.92);
 
   useEffect(() => {
     logoOpacity.value = withTiming(1, {
@@ -31,21 +31,21 @@ export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
       easing: Easing.out(Easing.cubic),
     });
     logoScale.value = withTiming(1, {
-      duration: 420,
+      duration: 440,
       easing: Easing.out(Easing.cubic),
     });
 
     const fadeTimer = setTimeout(() => {
       setFadingOut(true);
       overlayOpacity.value = withTiming(0, {
-        duration: 340,
+        duration: 360,
         easing: Easing.inOut(Easing.ease),
       });
-    }, 900);
+    }, 1100);
 
     const finishTimer = setTimeout(() => {
       onFinish();
-    }, 1260);
+    }, 1480);
 
     return () => {
       clearTimeout(fadeTimer);
@@ -62,8 +62,8 @@ export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
     transform: [{ scale: logoScale.value }],
   }));
 
-  const logoWidth = Math.min(Math.max(width * 0.62, 180), 260);
-  const logoHeight = Math.round(logoWidth * (668 / 1656));
+  const logoSize = Math.min(Math.max(Math.round(width * 0.44), 156), 204);
+  const radius = Math.round(logoSize * 0.24);
 
   return (
     <Animated.View
@@ -71,14 +71,24 @@ export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
       style={[StyleSheet.absoluteFill, styles.container, overlayStyle]}
     >
       <AestheticBackdrop fullWindowAlign={false} style={styles.backdrop}>
-        <View style={styles.glowAura} />
-        <Animated.View style={logoStyle}>
+        <View style={[styles.glowAura, { width: logoSize + 48, height: logoSize + 48, borderRadius: (logoSize + 48) / 2 }]} />
+        <Animated.View
+          style={[
+            styles.logoFrame,
+            {
+              width: logoSize,
+              height: logoSize,
+              borderRadius: radius,
+            },
+            logoStyle,
+          ]}
+        >
           <Image
-            source={require('../../assets/images/logo-wordmark.png')}
-            style={{ width: logoWidth, height: logoHeight }}
-            contentFit="contain"
+            source={require('../../assets/images/icon.png')}
+            style={{ width: logoSize, height: logoSize }}
+            contentFit="cover"
             transition={0}
-            accessibilityLabel="GiveMore Context"
+            accessibilityLabel="GiveMore Context Logo"
           />
         </Animated.View>
       </AestheticBackdrop>
@@ -99,9 +109,14 @@ const styles = StyleSheet.create({
   },
   glowAura: {
     position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: 'rgba(178, 255, 89, 0.08)',
+    backgroundColor: 'rgba(178, 255, 89, 0.1)',
+  },
+  logoFrame: {
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(178, 255, 89, 0.32)',
+    backgroundColor: '#142215',
+    boxShadow: '0px 18px 46px rgba(0, 0, 0, 0.65)',
+    elevation: 14,
   },
 });
