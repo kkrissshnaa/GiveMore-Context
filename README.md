@@ -12,34 +12,26 @@ Cross-platform AI image generation studio built with Expo (SDK 57), React Native
 
 ## App Features
 
-- **Studio Workspace:** Expandable liquid-glass prompt bar with model selection (`krea2`, `flux-edit`, `ideogram4`), Reference Canvas toggle, aspect ratio presets (`1:1`, `4:5`, `16:9`, `9:16`), quality tiers (`Fast`, `Balanced`, `Max`), quick starter prompt chips, up to 2 reference image attachments, live generation status with stop/retry actions, and `Reuse` / `Copy` prompt buttons.
-- **Reference Canvas:** Gesture-driven spatial composer where you drag to draw regions, drag inside a region to move, resize using the corner handle, and edit per-region prompts before generating. Region coordinates are mapped directly to each model's workflow (normalized `[x, y, w, h]` layout data for Ideogram 4 and structured quadrant/percentage directives for Krea 2 and Flux 2 Klein Edit).
-- **Multi-Model Open-Weight Inference:** Connects directly to a local or LAN ComfyUI server (`$0` per image, no cloud credit limits) with bundled workflows for fast text-to-image synthesis, dual-reference editing, and spatial multi-subject generation, complete with timeout handling and node-level error formatting.
-- **Explore Community Feed:** Staggered 2-column and full-width gallery rendered on an animated green mesh backdrop with film grain texture. Tap any card to flip 180 degrees and scroll the full prompt (`Copy` or `Remix` straight into Studio), double-tap to like, or use the bottom bar for **Like** and native **Share** actions (one card flipped at a time).
-- **Side Navigation & Persistent History:** Branded drawer with `New generation` shortcut, quick screen switching (`Studio`, `Explore`, `Settings`), account footer, and paginated generation history (`10` items per page with swipe/scroll pagination, load-back-to-canvas restore, and per-item deletion). Stores data locally using `expo-sqlite` on native and `AsyncStorage` on web, with optional Supabase sync.
-- **Authentication & Prompt Guard:** Email and password Sign In and Sign Up screens powered by Supabase Auth (no multi-factor or email-verification UI loop), keyboard-responsive edge-to-edge scrolling, automatic credential/session reset on login/logout/navigation, and an automatic redirect to Sign In if a user sends a prompt while signed out.
-- **Settings & Hardware Feedback:** Persistent toggles for **Haptic Feedback** (`expo-haptics` synced across controls, flips, tabs, and canvas gestures) and **Auto-Save Generations**, live ComfyUI connection monitoring (`CONNECTED` / `OFFLINE` with manual refresh), and one-tap **Clear History**.
-- **Launch Splash & Native Branding:** Animated launch splash overlay blending the Studio green mesh backdrop and film grain with the transparent `"GiveMore CONTEXT"` wordmark, paired with matching adaptive app icons and native splash assets.
+- **Studio Workspace:** Model switcher (`krea2`, `flux-edit`, `ideogram4`), Reference Canvas toggle, aspect ratios (`1:1`, `4:5`, `16:9`, `9:16`), quality tiers (`Fast`, `Balanced`, `Max`), up to 2 reference image attachments, stop/retry controls, and prompt `Reuse` / `Copy`.
+- **Reference Canvas:** Draw, drag, and resize `0–100%` spatial regions with per-region prompts before generating.
+- **Open-Weight Inference:** Local or LAN ComfyUI execution (`$0` per image) supporting text-to-image, dual-reference editing, and spatial layout workflows.
+- **Explore Feed:** Responsive showcase grid with tap-to-flip scrollable prompt backs (`Copy` / `Remix`), double-tap hearts, and bottom-bar **Like** & **Share**.
+- **Drawer & History:** Paginated generation history (`expo-sqlite` on mobile, `AsyncStorage` on web, optional Supabase sync) with one-tap restore and deletion.
+- **Auth & Prompt Guard:** Email/password Supabase Sign In & Sign Up with keyboard-responsive forms, session reset on sign-out, and auth redirect on prompt submit.
+- **Settings & Polish:** Toggles for **Haptic Feedback** and **Auto-Save Generations**, live ComfyUI connection check, history clearing, and a launch splash screen matching the Studio backdrop.
 
 ---
 
 ## Why Reference Canvas + Local ComfyUI
 
-### 1. Precision Spatial Control
-Text-only prompting leaves subject placement to chance. Multi-subject scenes often misplace objects, merge concepts, or take 4–6 re-rolls to land cleanly.
-
-- **Coordinate Grounding:** Regions drawn on the Reference Canvas are captured as `0–100%` coordinates (`x`, `y`, `width`, `height`) and converted automatically per workflow:
-  - **Ideogram 4** receives normalized `0.0–1.0` bounding-box `elements_data` directly inside `Ideogram4PromptBuilderKJ`.
-  - **Krea 2** and **Flux 2 Klein Edit** receive structured spatial layout text (quadrant placement such as `top-left` / `middle-center` plus exact percentage dimensions).
-- **Fewer Wasted Passes:** Defining placement up front cuts trial-and-error prompt retries by **~60–80%** (typically 1–2 passes instead of 5+ random re-rolls) and keeps compositions repeatable across seeds and aspect ratios.
-
-### 2. 100% Free Inference via ComfyUI
+- **Precision Spatial Control:** Regions map to normalized `[x, y, w, h]` layout data for `ideogram4` and quadrant/percentage directives for `krea2` and `flux-edit`—cutting trial-and-error prompt retries by **~60–80%** (1–2 passes instead of 5+ random re-rolls).
+- **Zero Per-Image Cost:** Runs 100% free against your own ComfyUI server (`127.0.0.1:8188` or LAN) with bundled workflows:
 
 | Studio Model | Workflow File | Sampler / Steps | Capabilities |
 | :--- | :--- | :--- | :--- |
-| `krea2` | [`src/app/api/workflow_api.json`](src/app/api/workflow_api.json) | Euler, 8 steps | Fast GGUF generation (`0.75 / 1.0 / 1.5 MP`) + spatial layout prompting |
-| `flux-edit` | [`src/app/api/flux_edit.json`](src/app/api/flux_edit.json) | `Flux2Scheduler` + Euler, 4 steps | Dual reference image editing (up to 2 images via `ReferenceLatent`) + spatial layout |
-| `ideogram4` | [`src/app/api/ideogram4.json`](src/app/api/ideogram4.json) | `BasicScheduler` + AuraFlow, 28 steps | Native normalized `[x, y, w, h]` region composition (`0.5 / 1.0 / 1.5 MP`) |
+| `krea2` | [`src/app/api/workflow_api.json`](src/app/api/workflow_api.json) | Euler, 8 steps | Fast GGUF (`0.75 / 1.0 / 1.5 MP`) + spatial layout |
+| `flux-edit` | [`src/app/api/flux_edit.json`](src/app/api/flux_edit.json) | `Flux2Scheduler` + Euler, 4 steps | Dual reference image editing (up to 2 images) + spatial layout |
+| `ideogram4` | [`src/app/api/ideogram4.json`](src/app/api/ideogram4.json) | `BasicScheduler` + AuraFlow, 28 steps | Native `[x, y, w, h]` region composition (`0.5 / 1.0 / 1.5 MP`) |
 
 ---
 
