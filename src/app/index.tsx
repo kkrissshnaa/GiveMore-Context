@@ -18,12 +18,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
-import { useNavigation, useLocalSearchParams } from 'expo-router';
+import { useNavigation, useLocalSearchParams, router } from 'expo-router';
 import { ReferenceCanvasModal, CanvasRegion } from '../components/ReferenceCanvasModal';
 import { AestheticBackdrop } from '../components/AestheticBackdrop';
 import { saveChat, ChatItem } from '../lib/chatService';
 import { chatEvents } from '../lib/chatEvents';
 import { getSettings, subscribeSettings } from '../lib/settingsService';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import {
   setHapticsEnabledCache,
   triggerLightHaptic,
@@ -437,6 +438,19 @@ export default function Index() {
     const currentPrompt = rawPrompt.trim();
     const hasRegions = canvasRegions.some((r) => r.prompt.trim().length > 0);
     if (!currentPrompt && !hasRegions) return;
+
+    if (isSupabaseConfigured) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) {
+        triggerWarningHaptic();
+        Keyboard.dismiss();
+        router.push({
+          pathname: '/(auth)/signin',
+          params: { reason: 'auth_required' },
+        });
+        return;
+      }
+    }
 
     const displayPrompt =
       currentPrompt ||

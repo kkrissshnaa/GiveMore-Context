@@ -15,7 +15,6 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Linking from 'expo-linking';
 import type { Session } from '@supabase/supabase-js';
 import { AestheticBackdrop } from '../../components/AestheticBackdrop';
 import { supabase, isSupabaseConfigured } from '../../../lib/supabase';
@@ -34,18 +33,14 @@ export default function SignUp() {
   const { width } = useWindowDimensions();
   const isCompact = width < 380;
 
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
 
-  const emailInputRef = useRef<TextInput | null>(null);
   const passwordInputRef = useRef<TextInput | null>(null);
-  const confirmInputRef = useRef<TextInput | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -64,7 +59,6 @@ export default function SignUp() {
 
   const handleSignUp = async () => {
     const cleanEmail = email.trim().toLowerCase();
-    const cleanName = fullName.trim();
 
     if (!isSupabaseConfigured) {
       triggerWarningHaptic();
@@ -84,11 +78,6 @@ export default function SignUp() {
       setStatus({ type: 'error', message: 'Password must be at least 6 characters.' });
       return;
     }
-    if (password !== confirmPassword) {
-      triggerWarningHaptic();
-      setStatus({ type: 'error', message: 'Passwords do not match.' });
-      return;
-    }
 
     Keyboard.dismiss();
     triggerMediumHaptic();
@@ -96,18 +85,9 @@ export default function SignUp() {
     setStatus(null);
 
     try {
-      const redirectUrl =
-        Platform.OS === 'web' && typeof window !== 'undefined'
-          ? `${window.location.origin}/signin`
-          : Linking.createURL('/signin');
-
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
-        options: {
-          emailRedirectTo: redirectUrl,
-          data: cleanName ? { full_name: cleanName } : undefined,
-        },
       });
 
       if (error) {
@@ -120,24 +100,52 @@ export default function SignUp() {
               ? 'Network error reaching authentication server. Check your internet connection and Supabase project status.'
               : error.message,
         });
-      } else if (data.session) {
-        // Email confirmation is disabled or auto-confirmed -> immediately enter Studio
+        return;
+      }
+
+      if (data.session) {
         triggerSuccessHaptic();
         router.replace('/');
-      } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        // Supabase returns empty identities array when email already exists
+        return;
+      }
+
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (signInData?.session) {
+          triggerSuccessHaptic();
+          router.replace('/');
+          return;
+        }
         triggerWarningHaptic();
         setStatus({
           type: 'error',
-          message: 'An account with this email already exists. Try signing in instead.',
+          message: signInError?.message || 'An account with this email already exists. Try signing in.',
         });
-      } else {
-        triggerSuccessHaptic();
-        setStatus({
-          type: 'success',
-          message: `Confirmation link sent to ${cleanEmail}. Verify your inbox, then sign in.`,
-        });
+        return;
       }
+
+      // Attempt immediate password login in case Supabase auto-confirmed without returning a session
+      const { data: immediateData, error: immediateError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (immediateData?.session) {
+        triggerSuccessHaptic();
+        router.replace('/');
+        return;
+      }
+
+      triggerWarningHaptic();
+      const lowerImm = (immediateError?.message || '').toLowerCase();
+      setStatus({
+        type: 'error',
+        message: lowerImm.includes('email not confirmed')
+          ? 'Account created, but Supabase still requires email confirmation. Turn off "Confirm email" in Supabase Dashboard → Authentication → Providers → Email to enter immediately without verification.'
+          : immediateError?.message || 'Account created. Try signing in with your credentials.',
+      });
     } catch (err: any) {
       triggerWarningHaptic();
       const msg = String(err?.message || '');
@@ -193,7 +201,7 @@ export default function SignUp() {
                 <>
                   <Text style={styles.heading}>Account active</Text>
                   <Text style={styles.subtitle}>
-                    You are already signed in as {session.user?.email || 'an authenticated user'}.
+                    Signed in as {session.user?.email || 'authenticated user'}.
                   </Text>
                   <TouchableOpacity
                     onPress={() => {
@@ -210,30 +218,13 @@ export default function SignUp() {
                 <>
                   <Text style={styles.heading}>Create account</Text>
                   <Text style={styles.subtitle}>
-                    Save generations, spatial compositions, and custom presets in the cloud.
+                    Sign up with your email and password to start generating.
                   </Text>
-
-                  <Text style={styles.fieldLabel}>NAME (OPTIONAL)</Text>
-                  <View style={styles.inputWrap}>
-                    <Feather name="user" size={16} color="#b2ff59" style={styles.inputIcon} />
-                    <TextInput
-                      value={fullName}
-                      onChangeText={setFullName}
-                      placeholder="Your name"
-                      placeholderTextColor="rgba(255, 255, 255, 0.45)"
-                      autoCapitalize="words"
-                      autoComplete="name"
-                      returnKeyType="next"
-                      onSubmitEditing={() => emailInputRef.current?.focus()}
-                      style={[styles.input, webInputReset]}
-                    />
-                  </View>
 
                   <Text style={styles.fieldLabel}>EMAIL</Text>
                   <View style={styles.inputWrap}>
                     <Feather name="mail" size={16} color="#b2ff59" style={styles.inputIcon} />
                     <TextInput
-                      ref={emailInputRef}
                       value={email}
                       onChangeText={setEmail}
                       placeholder="you@studio.dev"
@@ -260,8 +251,8 @@ export default function SignUp() {
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
                       autoComplete="new-password"
-                      returnKeyType="next"
-                      onSubmitEditing={() => confirmInputRef.current?.focus()}
+                      returnKeyType="done"
+                      onSubmitEditing={() => void handleSignUp()}
                       style={[styles.input, webInputReset]}
                     />
                     <TouchableOpacity
@@ -278,24 +269,6 @@ export default function SignUp() {
                         color="rgba(216, 252, 218, 0.75)"
                       />
                     </TouchableOpacity>
-                  </View>
-
-                  <Text style={styles.fieldLabel}>CONFIRM PASSWORD</Text>
-                  <View style={styles.inputWrap}>
-                    <Feather name="shield" size={16} color="#b2ff59" style={styles.inputIcon} />
-                    <TextInput
-                      ref={confirmInputRef}
-                      value={confirmPassword}
-                      onChangeText={setConfirmPassword}
-                      placeholder="Re-enter password"
-                      placeholderTextColor="rgba(255, 255, 255, 0.45)"
-                      secureTextEntry={!showPassword}
-                      autoCapitalize="none"
-                      autoComplete="new-password"
-                      returnKeyType="done"
-                      onSubmitEditing={() => void handleSignUp()}
-                      style={[styles.input, webInputReset]}
-                    />
                   </View>
 
                   {status && (
@@ -325,7 +298,7 @@ export default function SignUp() {
                     {loading ? (
                       <ActivityIndicator size="small" color="#0b1405" />
                     ) : (
-                      <Text style={styles.primaryButtonText}>Create Account</Text>
+                      <Text style={styles.primaryButtonText}>Sign Up</Text>
                     )}
                   </TouchableOpacity>
 
@@ -409,7 +382,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: 'rgba(216, 252, 218, 0.82)',
-    marginBottom: 20,
+    marginBottom: 22,
   },
   fieldLabel: {
     fontSize: 10.5,
@@ -427,7 +400,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.16)',
     paddingHorizontal: 14,
-    marginBottom: 14,
+    marginBottom: 16,
     minHeight: 48,
   },
   inputIcon: {
@@ -447,7 +420,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 14,
+    marginBottom: 16,
   },
   statusError: {
     backgroundColor: 'rgba(239, 68, 68, 0.14)',

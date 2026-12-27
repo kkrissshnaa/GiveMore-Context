@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import type { Session } from '@supabase/supabase-js';
 import { AestheticBackdrop } from '../../components/AestheticBackdrop';
 import { supabase, isSupabaseConfigured } from '../../../lib/supabase';
@@ -32,14 +32,13 @@ export default function SignIn() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isCompact = width < 380;
+  const { reason } = useLocalSearchParams<{ reason?: string }>();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
-  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [resending, setResending] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
 
   const passwordInputRef = useRef<TextInput | null>(null);
@@ -84,7 +83,6 @@ export default function SignIn() {
     triggerMediumHaptic();
     setLoading(true);
     setStatus(null);
-    setNeedsEmailConfirm(false);
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -95,15 +93,16 @@ export default function SignIn() {
         triggerWarningHaptic();
         const lower = error.message.toLowerCase();
         if (lower.includes('email not confirmed')) {
-          setNeedsEmailConfirm(true);
           setStatus({
             type: 'error',
-            message: 'Your email is not confirmed yet. Check your inbox or resend the verification email below.',
+            message:
+              'Email not confirmed in Supabase. Disable "Confirm email" in Supabase Dashboard → Authentication → Providers → Email or verify your email.',
           });
         } else if (lower.includes('fetch') || lower.includes('network')) {
           setStatus({
             type: 'error',
-            message: 'Network error reaching authentication server. Check your internet connection and Supabase project status.',
+            message:
+              'Network error reaching authentication server. Check your internet connection and Supabase project status.',
           });
         } else {
           setStatus({ type: 'error', message: error.message });
@@ -126,35 +125,6 @@ export default function SignIn() {
       });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleResendConfirmation = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!EMAIL_REGEX.test(cleanEmail)) return;
-    triggerLightHaptic();
-    setResending(true);
-    try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email: cleanEmail,
-      });
-      if (error) {
-        triggerWarningHaptic();
-        setStatus({ type: 'error', message: error.message });
-      } else {
-        triggerSuccessHaptic();
-        setNeedsEmailConfirm(false);
-        setStatus({
-          type: 'success',
-          message: `Verification email resent to ${cleanEmail}.`,
-        });
-      }
-    } catch (err: any) {
-      triggerWarningHaptic();
-      setStatus({ type: 'error', message: err?.message || 'Failed to resend confirmation email.' });
-    } finally {
-      setResending(false);
     }
   };
 
@@ -232,8 +202,16 @@ export default function SignIn() {
                 <>
                   <Text style={styles.heading}>Welcome back</Text>
                   <Text style={styles.subtitle}>
-                    Sign in to sync your prompt history and canvas layouts across devices.
+                    Sign in to generate images and sync your prompt history across devices.
                   </Text>
+
+                  {reason === 'auth_required' && !status && (
+                    <View style={[styles.statusBanner, styles.statusSuccess]}>
+                      <Text style={[styles.statusText, { color: '#d8fcda' }]}>
+                        Please sign in or create an account before sending a prompt.
+                      </Text>
+                    </View>
+                  )}
 
                   <Text style={styles.fieldLabel}>EMAIL</Text>
                   <View style={styles.inputWrap}>
@@ -300,17 +278,6 @@ export default function SignIn() {
                       >
                         {status.message}
                       </Text>
-                      {needsEmailConfirm && (
-                        <TouchableOpacity
-                          onPress={() => void handleResendConfirmation()}
-                          disabled={resending}
-                          style={styles.resendLink}
-                        >
-                          <Text style={styles.resendLinkText}>
-                            {resending ? 'Sending...' : 'Resend verification email'}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
                     </View>
                   )}
 
@@ -458,16 +425,6 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 12.5,
     lineHeight: 18,
-  },
-  resendLink: {
-    marginTop: 8,
-    alignSelf: 'flex-start',
-  },
-  resendLinkText: {
-    color: '#b2ff59',
-    fontSize: 12,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
   },
   primaryButton: {
     paddingVertical: 14,
