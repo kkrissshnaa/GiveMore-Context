@@ -174,7 +174,7 @@ function CustomDrawerContent(props: any) {
         <View className="px-1 pt-1 pb-5 items-start">
           <Image
             source={require('../../assets/images/logo-wordmark.png')}
-            style={{ width: 148, height: 60 }}
+            style={{ width: 124, height: 50 }}
             contentFit="contain"
             transition={0}
             accessibilityLabel="GiveMore Context"
