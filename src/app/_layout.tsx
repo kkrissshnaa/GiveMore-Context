@@ -354,13 +354,6 @@ export default function RootLayout() {
   const [showSplashOverlay, setShowSplashOverlay] = useState(true);
 
   useEffect(() => {
-    try {
-      if (Platform.OS !== 'web') {
-        SplashScreen.setOptions({ duration: 250, fade: true });
-      }
-    } catch {
-      // Ignore if host runtime (e.g. Expo Go) does not implement setOptions
-    }
     void SplashScreen.hideAsync().catch(() => {});
   }, []);
 
