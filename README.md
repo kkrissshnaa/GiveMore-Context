@@ -1,56 +1,45 @@
 # GiveMore-Context
 
-Cross-platform AI image generation studio built with Expo (SDK 57), React Native, NativeWind, and Expo Router API routes, backed by a local ComfyUI server for 100% free, open-weight inference.
-
-Instead of relying solely on long text prompts and repeating generations until subjects land in the right spot, GiveMore-Context lets you draw spatial regions directly on a **Reference Canvas**, attach up to **2 reference images**, and route directly to quantized ComfyUI workflows (`Krea 2`, `Flux 2 Klein Edit`, and `Ideogram 4`).
-
----
+Cross-platform AI image generation studio built with Expo (SDK 57), React Native, NativeWind, and local ComfyUI workflows for free, open-weight inference with spatial composition control.
 
 ## Showcase
 
-| Studio & Controls | Reference Canvas | Live Generation |
-| :---: | :---: | :---: |
-| <img src="assets/screenshots/studio-home.jpg" width="230" alt="Studio Home" /> | <img src="assets/screenshots/reference-canvas.jpg" width="230" alt="Reference Canvas" /> | <img src="assets/screenshots/generation-active.jpg" width="230" alt="Active Generation with Reference Canvas" /> |
-| <img src="assets/screenshots/studio-controls.jpg" width="230" alt="Model, Aspect Ratio, and Quality Controls" /> | <img src="assets/screenshots/explore-feed.jpg" width="230" alt="Explore Community Feed" /> | <img src="assets/screenshots/drawer-navigation.jpg" width="230" alt="History and Navigation Drawer" /> |
-
-<p align="center">
-  <img src="assets/screenshots/settings-backend.jpg" width="230" alt="Settings and ComfyUI Backend Status" />
-</p>
-
----
-
-## Why Reference Canvas + Local ComfyUI
-
-### 1. Reference Canvas: Precision Spatial Control
-Text-only prompting treats image composition as guesswork. Multi-subject prompts frequently misplace elements, drop secondary details, or require 4–6 re-rolls to get layout right.
-
-- **Exact coordinate grounding:** Each box drawn on the Reference Canvas maps to `0–100%` coordinates (`x`, `y`, `width`, `height`) and is translated per model:
-  - **Ideogram 4** receives normalized `0.0–1.0` bounding-box `elements_data` directly inside `Ideogram4PromptBuilderKJ`.
-  - **Krea 2** and **Flux 2 Klein Edit** receive structured spatial layout directives (quadrant tags such as `top-left` / `middle-center` plus exact percentage dimensions).
-- **Fewer wasted passes:** Pinning layout up front reduces trial-and-error prompt re-rolls by **~60–80%** (typically 1–2 targeted passes instead of 5+ random retries) and makes multi-subject compositions far more repeatable across seeds and aspect ratios (`1:1`, `4:5`, `16:9`, `9:16`).
-- **Interactive gesture editing:** Drag to draw new regions, drag inside a region to reposition, use the bottom-right handle to resize, and edit each region's prompt independently before generating.
-
-### 2. 100% Free Open-Source Inference via ComfyUI
-- **$0 per image:** No API subscriptions, credit packs, or cloud rate limits.
-- **Runs locally or over LAN:** Expo API routes (`+api.ts`) queue workflows directly against your ComfyUI instance and return the rendered output URL.
-- **Bundled open-weight workflows:**
-
-| Studio Model | API Route | Workflow File | Sampler / Steps | Key Capabilities |
-| :--- | :--- | :--- | :--- | :--- |
-| `krea2` | `POST /api/krea2` | [`src/app/api/workflow_api.json`](src/app/api/workflow_api.json) | Euler, 8 steps | Fast GGUF generation (`0.75 / 1.0 / 1.5 MP`) + spatial layout text |
-| `flux-edit` | `POST /api/flux_edit` | [`src/app/api/flux_edit.json`](src/app/api/flux_edit.json) | `Flux2Scheduler` + Euler, 4 steps | Dual reference image editing (up to 2 images via `ReferenceLatent`) + spatial layout |
-| `ideogram4` | `POST /api/ideogram4` | [`src/app/api/ideogram4.json`](src/app/api/ideogram4.json) | `BasicScheduler` + AuraFlow, 28 steps | Native normalized `[x, y, w, h]` region composition (`0.5 / 1.0 / 1.5 MP`) |
-
-- **Unified dispatcher & health check:** `POST /api/generation` routes requests by model name, and `GET /api/health` checks live ComfyUI connectivity (surfaced in Settings).
+| &nbsp;&nbsp;Studio&nbsp;Home&nbsp;&nbsp; | &nbsp;Studio&nbsp;Controls&nbsp; | &nbsp;Reference&nbsp;Canvas&nbsp; | Active&nbsp;Generation | Explore&nbsp;Community | &nbsp;Side&nbsp;Drawer&nbsp; | Backend&nbsp;Settings |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| <img src="assets/screenshots/studio-home.jpg" width="215" alt="Studio Home" /> | <img src="assets/screenshots/studio-controls.jpg" width="215" alt="Model, Aspect Ratio, and Quality Controls" /> | <img src="assets/screenshots/reference-canvas.jpg" width="215" alt="Reference Canvas" /> | <img src="assets/screenshots/generation-active.jpg" width="215" alt="Active Generation with Reference Canvas" /> | <img src="assets/screenshots/explore-feed.jpg" width="215" alt="Explore Community Feed" /> | <img src="assets/screenshots/drawer-navigation.jpg" width="215" alt="Side Navigation Drawer" /> | <img src="assets/screenshots/settings-backend.jpg" width="215" alt="Settings and ComfyUI Backend Status" /> |
 
 ---
 
 ## App Features
 
-- **Studio (`/`):** Liquid-glass prompt dock with model switcher (`krea2`, `flux-edit`, `ideogram4`), Reference Canvas toggle, aspect ratio selector (`1:1`, `4:5`, `16:9`, `9:16`), quality tiers (`Fast`, `Balanced`, `Max`), up to 2 reference image attachments, abort/retry controls, and prompt reuse/copy actions.
-- **Explore (`/(tabs)/explore`):** Curated showcase grid with top-aligned 2-column and full-width cards. Tap any image to flip it 180 degrees and scroll the full prompt (`Copy` or `Remix` directly into Studio), double-tap to like, or use the bottom bar for **Like** and **Share** (only one card flips open at a time).
-- **Drawer & Local History:** Paginated generation history persisted via `expo-sqlite` on native and `AsyncStorage` on web (with optional Supabase sync), plus quick delete and restore.
-- **Settings (`/(tabs)/settings`):** Persistent toggles for **Haptic Feedback** (`expo-haptics`) and **Auto-Save Generations**, live ComfyUI connection check (`/api/health`), and local history clearing.
+- **Studio Workspace:** Expandable liquid-glass prompt bar with model selection (`krea2`, `flux-edit`, `ideogram4`), Reference Canvas toggle, aspect ratio presets (`1:1`, `4:5`, `16:9`, `9:16`), quality tiers (`Fast`, `Balanced`, `Max`), quick starter prompt chips, up to 2 reference image attachments, live generation status with stop/retry actions, and `Reuse` / `Copy` prompt buttons.
+- **Reference Canvas:** Gesture-driven spatial composer where you drag to draw regions, drag inside a region to move, resize using the corner handle, and edit per-region prompts before generating. Region coordinates are mapped directly to each model's workflow (normalized `[x, y, w, h]` layout data for Ideogram 4 and structured quadrant/percentage directives for Krea 2 and Flux 2 Klein Edit).
+- **Multi-Model Open-Weight Inference:** Connects directly to a local or LAN ComfyUI server (`$0` per image, no cloud credit limits) with bundled workflows for fast text-to-image synthesis, dual-reference editing, and spatial multi-subject generation, complete with timeout handling and node-level error formatting.
+- **Explore Community Feed:** Staggered 2-column and full-width gallery rendered on an animated green mesh backdrop with film grain texture. Tap any card to flip 180 degrees and scroll the full prompt (`Copy` or `Remix` straight into Studio), double-tap to like, or use the bottom bar for **Like** and native **Share** actions (one card flipped at a time).
+- **Side Navigation & Persistent History:** Branded drawer with `New generation` shortcut, quick screen switching (`Studio`, `Explore`, `Settings`), account footer, and paginated generation history (`10` items per page with swipe/scroll pagination, load-back-to-canvas restore, and per-item deletion). Stores data locally using `expo-sqlite` on native and `AsyncStorage` on web, with optional Supabase sync.
+- **Authentication & Prompt Guard:** Email and password Sign In and Sign Up screens powered by Supabase Auth (no multi-factor or email-verification UI loop), keyboard-responsive edge-to-edge scrolling, automatic credential/session reset on login/logout/navigation, and an automatic redirect to Sign In if a user sends a prompt while signed out.
+- **Settings & Hardware Feedback:** Persistent toggles for **Haptic Feedback** (`expo-haptics` synced across controls, flips, tabs, and canvas gestures) and **Auto-Save Generations**, live ComfyUI connection monitoring (`CONNECTED` / `OFFLINE` with manual refresh), and one-tap **Clear History**.
+- **Launch Splash & Native Branding:** Animated launch splash overlay blending the Studio green mesh backdrop and film grain with the transparent `"GiveMore CONTEXT"` wordmark, paired with matching adaptive app icons and native splash assets.
+
+---
+
+## Why Reference Canvas + Local ComfyUI
+
+### 1. Precision Spatial Control
+Text-only prompting leaves subject placement to chance. Multi-subject scenes often misplace objects, merge concepts, or take 4–6 re-rolls to land cleanly.
+
+- **Coordinate Grounding:** Regions drawn on the Reference Canvas are captured as `0–100%` coordinates (`x`, `y`, `width`, `height`) and converted automatically per workflow:
+  - **Ideogram 4** receives normalized `0.0–1.0` bounding-box `elements_data` directly inside `Ideogram4PromptBuilderKJ`.
+  - **Krea 2** and **Flux 2 Klein Edit** receive structured spatial layout text (quadrant placement such as `top-left` / `middle-center` plus exact percentage dimensions).
+- **Fewer Wasted Passes:** Defining placement up front cuts trial-and-error prompt retries by **~60–80%** (typically 1–2 passes instead of 5+ random re-rolls) and keeps compositions repeatable across seeds and aspect ratios.
+
+### 2. 100% Free Inference via ComfyUI
+
+| Studio Model | Workflow File | Sampler / Steps | Capabilities |
+| :--- | :--- | :--- | :--- |
+| `krea2` | [`src/app/api/workflow_api.json`](src/app/api/workflow_api.json) | Euler, 8 steps | Fast GGUF generation (`0.75 / 1.0 / 1.5 MP`) + spatial layout prompting |
+| `flux-edit` | [`src/app/api/flux_edit.json`](src/app/api/flux_edit.json) | `Flux2Scheduler` + Euler, 4 steps | Dual reference image editing (up to 2 images via `ReferenceLatent`) + spatial layout |
+| `ideogram4` | [`src/app/api/ideogram4.json`](src/app/api/ideogram4.json) | `BasicScheduler` + AuraFlow, 28 steps | Native normalized `[x, y, w, h]` region composition (`0.5 / 1.0 / 1.5 MP`) |
 
 ---
 
@@ -74,11 +63,11 @@ pip install -r requirements.txt
 ### 2. Install Required Custom Nodes
 Install these inside `ComfyUI/custom_nodes/` (or via **ComfyUI-Manager**):
 
-- **ComfyUI-GGUF** — provides `UnetLoaderGGUF` (used by `krea2`)
-- **ComfyUI-KJNodes** — provides `GGUFLoaderKJ`, `DiffusionModelLoaderKJ`, `Ideogram4PromptBuilderKJ`, `CFGOverride`, `DualModelGuider` (used by `flux-edit` and `ideogram4`)
+- **ComfyUI-GGUF** — provides `UnetLoaderGGUF` (`krea2`)
+- **ComfyUI-KJNodes** — provides `GGUFLoaderKJ`, `DiffusionModelLoaderKJ`, `Ideogram4PromptBuilderKJ`, `CFGOverride`, `DualModelGuider` (`flux-edit`, `ideogram4`)
 - **Resolution / Conditioning nodes** — `ResolutionSelector`, `ConditioningKrea2Rebalance`, `FluxResolutionNode`
-- **rgthree-comfy** — provides `Seed (rgthree)` (used by `ideogram4`)
-- **ComfyUI-Easy-Use** — provides `easy showAnything` (used by `ideogram4`)
+- **rgthree-comfy** — provides `Seed (rgthree)` (`ideogram4`)
+- **ComfyUI-Easy-Use** — provides `easy showAnything` (`ideogram4`)
 
 Restart ComfyUI after installing custom nodes and check the terminal for any missing pip requirements.
 
@@ -99,13 +88,13 @@ Place the model files required by the workflows you plan to run into your `Comfy
 | **Ideogram 4** | `flux2-vae.safetensors` | `models/vae/` |
 
 ### 4. Start the ComfyUI Server
-For local web/emulator testing on the same machine:
+For local web or emulator testing on the same machine:
 
 ```bash
 python main.py --port 8188
 ```
 
-If you are running the app on a physical phone via Expo Go on the same Wi-Fi network, expose ComfyUI on your LAN IP so the device can load generated images:
+For physical devices on the same Wi-Fi network, expose ComfyUI on your LAN IP so the device can fetch rendered images:
 
 ```bash
 python main.py --listen 0.0.0.0 --port 8188
@@ -122,12 +111,12 @@ bun install
 ```
 
 ### 2. Configure Environment Variables (`.env`)
-By default, the API routes connect to `http://127.0.0.1:8188`. Set these in `.env` when running ComfyUI on another host/LAN IP or when using Supabase:
+By default, generation requests target `http://127.0.0.1:8188`. Configure `.env` when using a LAN ComfyUI host or Supabase Auth/sync:
 
 ```env
 COMFYUI_URL=http://127.0.0.1:8188
-COMFYUI_PUBLIC_URL=http://192.168.1.50:8188   # Optional LAN URL reachable by mobile devices
-EXPO_PUBLIC_SUPABASE_URL=your_supabase_url   # Optional cloud chat sync & auth
+COMFYUI_PUBLIC_URL=http://192.168.1.50:8188
+EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
 EXPO_PUBLIC_SUPABASE_KEY=your_supabase_anon_key
 ```
 
@@ -136,11 +125,11 @@ EXPO_PUBLIC_SUPABASE_KEY=your_supabase_anon_key
 # Interactive dev server (Expo Go / Android / iOS / Web)
 npx expo start
 
-# Web only
+# Web server
 npx expo start --web
 ```
 
-Verify backend connectivity inside the app under **Settings -> ComfyUI Inference Backend -> Check** (should report `CONNECTED`), or visit `/api/health`.
+Verify backend connectivity inside the app under **Settings -> ComfyUI Inference Backend -> Check** (displays `CONNECTED` when reachable).
 
 ### 4. Verification Commands
 ```bash
@@ -154,6 +143,6 @@ bun test
 ## Tech Stack
 
 - **Framework:** Expo SDK 57 (`expo ~57.0.11`), React Native `0.86.2`, React `19.2.3` (React Compiler enabled)
-- **Routing & Server:** `expo-router` (`web.output: "server"` with `+api.ts` endpoints)
-- **Styling & Motion:** NativeWind v5 (`tailwindcss` v4 + `react-native-css`), `react-native-reanimated`, `react-native-gesture-handler`, `react-native-svg`, `expo-linear-gradient`
-- **Device & Storage:** `expo-sqlite`, `@react-native-async-storage/async-storage`, `expo-image-picker`, `expo-clipboard`, `expo-haptics`, `@supabase/supabase-js`
+- **Navigation & Server:** `expo-router` (Drawer + floating tab layout + server output)
+- **Styling & Animation:** NativeWind v5 (`tailwindcss` v4 + `react-native-css`), `react-native-reanimated`, `react-native-gesture-handler`, `react-native-svg`, `expo-linear-gradient`, `expo-splash-screen`
+- **Storage, Auth & Device:** `expo-sqlite`, `@react-native-async-storage/async-storage`, `expo-image`, `expo-image-picker`, `expo-clipboard`, `expo-haptics`, `@supabase/supabase-js`
