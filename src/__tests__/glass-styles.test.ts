@@ -31,19 +31,20 @@ function parseBoxShadows(boxShadow: string) {
     });
 }
 
+function expectCleanShadowStyle(style: { boxShadow: string }) {
+  expect('elevation' in style).toBe(false);
+  expect('overflow' in style).toBe(false);
+  expect(style.boxShadow.length).toBeGreaterThan(0);
+}
+
 describe('glassStyles tokens & Android shadow clearances', () => {
   test('surfaces never stack elevation or overflow:hidden on shadowed views', () => {
-    for (const [name, surface] of Object.entries(GLASS_SURFACES)) {
-      expect((surface as Record<string, unknown>).elevation).toBeUndefined();
-      expect((surface as Record<string, unknown>).overflow).toBeUndefined();
-      expect(surface.boxShadow.length).toBeGreaterThan(0);
-      expect(name.length).toBeGreaterThan(0);
+    for (const surface of Object.values(GLASS_SURFACES)) {
+      expectCleanShadowStyle(surface);
     }
 
     for (const shadow of Object.values(GLASS_SHADOWS)) {
-      expect((shadow as Record<string, unknown>).elevation).toBeUndefined();
-      expect((shadow as Record<string, unknown>).overflow).toBeUndefined();
-      expect(shadow.boxShadow.length).toBeGreaterThan(0);
+      expectCleanShadowStyle(shadow);
     }
   });
 
@@ -62,6 +63,7 @@ describe('glassStyles tokens & Android shadow clearances', () => {
 
     const [previewShadow] = parseBoxShadows(GLASS_SHADOWS.preview.boxShadow);
     expect(previewShadow.horizontalExtent).toBeLessThan(GLASS_LAYOUT.screenPaddingHorizontal);
+    expect(previewShadow.upExtent).toBeLessThan(10);
 
     const [dockShadow] = parseBoxShadows(GLASS_SHADOWS.dock.boxShadow);
     expect(dockShadow.horizontalExtent).toBeLessThan(GLASS_LAYOUT.dockHorizontalPadding);

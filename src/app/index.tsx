@@ -98,7 +98,7 @@ function PreviewGlassFrame({
 }) {
   return (
     <View
-      className="self-center mt-1 rounded-[24px] bg-white/10 border border-white/20 backdrop-blur-xl"
+      className="self-center mt-2 rounded-[24px] bg-white/10 border border-white/20 backdrop-blur-xl"
       style={[{ width: previewWidth }, getAspectRatioStyle(aspectRatio), GLASS_SHADOWS.preview]}
     >
       <View className={`flex-1 rounded-[23px] overflow-hidden relative ${contentClassName}`}>
