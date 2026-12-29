@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -21,6 +21,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useNavigation, useLocalSearchParams, router } from 'expo-router';
 import { ReferenceCanvasModal, CanvasRegion } from '../components/ReferenceCanvasModal';
 import { AestheticBackdrop } from '../components/AestheticBackdrop';
+import { GLASS_LAYOUT, GLASS_SHADOWS } from '../lib/glassStyles';
 import { saveChat, ChatItem } from '../lib/chatService';
 import { chatEvents } from '../lib/chatEvents';
 import { getSettings, subscribeSettings } from '../lib/settingsService';
@@ -84,6 +85,29 @@ async function blobUriToDataUrl(uri: string): Promise<string> {
   });
 }
 
+function PreviewGlassFrame({
+  aspectRatio,
+  previewWidth,
+  contentClassName,
+  children,
+}: {
+  aspectRatio: string;
+  previewWidth: number;
+  contentClassName: string;
+  children: ReactNode;
+}) {
+  return (
+    <View
+      className="self-center mt-1 rounded-[24px] bg-white/10 border border-white/20 backdrop-blur-xl"
+      style={[{ width: previewWidth }, getAspectRatioStyle(aspectRatio), GLASS_SHADOWS.preview]}
+    >
+      <View className={`flex-1 rounded-[23px] overflow-hidden relative ${contentClassName}`}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
 function ImageSkeleton({ aspectRatio, previewWidth }: { aspectRatio: string; previewWidth: number }) {
   const [pulseAnim] = useState(() => new Animated.Value(0.35));
 
@@ -107,9 +131,10 @@ function ImageSkeleton({ aspectRatio, previewWidth }: { aspectRatio: string; pre
   }, [pulseAnim]);
 
   return (
-    <View
-      className="self-center mt-1 rounded-[24px] overflow-hidden bg-white/10 border border-white/20 p-4 justify-between relative shadow-2xl backdrop-blur-xl"
-      style={[{ width: previewWidth }, getAspectRatioStyle(aspectRatio)]}
+    <PreviewGlassFrame
+      aspectRatio={aspectRatio}
+      previewWidth={previewWidth}
+      contentClassName="p-4 justify-between"
     >
       {/* Top skeleton bar */}
       <View className="flex-row items-center justify-between z-10">
@@ -159,7 +184,7 @@ function ImageSkeleton({ aspectRatio, previewWidth }: { aspectRatio: string; pre
 
       {/* Background pulsing layer */}
       <Animated.View className="absolute inset-0 bg-[#b2ff59]/5" style={{ opacity: pulseAnim }} />
-    </View>
+    </PreviewGlassFrame>
   );
 }
 
@@ -556,7 +581,8 @@ export default function Index() {
             void handleCreateNewChat();
           }}
           activeOpacity={0.75}
-          className="w-10 h-10 rounded-full items-center justify-center border bg-[#b2ff59] border-white/40 shadow-[0_0_20px_rgba(178,255,89,0.5)]"
+          className="w-10 h-10 rounded-full items-center justify-center border bg-[#b2ff59] border-white/40"
+          style={GLASS_SHADOWS.limeGlowButton}
         >
           <Feather name="plus" size={18} color="#0b1405" />
         </TouchableOpacity>
@@ -644,9 +670,10 @@ export default function Index() {
               )}
 
               {imageUrl && (
-                <View
-                  className="self-center mt-1 rounded-[24px] overflow-hidden bg-white/10 border border-white/20 p-2 shadow-2xl backdrop-blur-xl relative"
-                  style={[{ width: previewWidth }, getAspectRatioStyle(aspectRatio)]}
+                <PreviewGlassFrame
+                  aspectRatio={aspectRatio}
+                  previewWidth={previewWidth}
+                  contentClassName="p-2"
                 >
                   <Image
                     source={{ uri: imageUrl }}
@@ -660,11 +687,14 @@ export default function Index() {
                     <Feather name="external-link" size={12} color="#b2ff59" />
                     <Text className="text-white text-[11px] font-semibold font-sans">Open</Text>
                   </TouchableOpacity>
-                </View>
+                </PreviewGlassFrame>
               )}
 
               {activePrompt && (loading || imageUrl || errorText) && (
-                <View className="mt-3 p-4 bg-[#0e170d]/85 border border-[#b2ff59]/35 rounded-[22px] shadow-lg backdrop-blur-md">
+                <View
+                  className="mt-3 p-4 bg-[#0e170d]/85 border border-[#b2ff59]/35 rounded-[22px] backdrop-blur-md"
+                  style={GLASS_SHADOWS.recap}
+                >
                   <View className="flex-row items-center justify-between mb-2">
                     <View className="flex-row items-center gap-2">
                       <Feather name="command" size={13} color="#b2ff59" />
@@ -703,19 +733,26 @@ export default function Index() {
 
       {/* Bottom Prompt Bar (Liquid Glass Dock) */}
       <Animated.View
-        className="px-3 pt-2 z-30 w-full max-w-[680px] self-center"
+        className="px-4 pt-2 z-30 w-full max-w-[680px] self-center"
         style={{
           paddingBottom: Animated.add(
             keyboardHeightAnim,
             keyboardHeightAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [Math.max(insets.bottom, 12), 10],
+              outputRange: [
+                Math.max(insets.bottom, GLASS_LAYOUT.dockBottomMin),
+                GLASS_LAYOUT.dockBottomMin,
+              ],
               extrapolate: 'clamp',
             })
           ),
         }}
       >
-        <View className="bg-[#091209]/90 border border-white/20 rounded-[32px] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
+        <View
+          className="bg-[#091209]/90 border border-white/20 rounded-[32px] backdrop-blur-2xl"
+          style={GLASS_SHADOWS.dock}
+        >
+          <View className="rounded-[31px] overflow-hidden">
           {/* Expanded Panel */}
           {expanded && (
             <View className="px-4 pt-4 pb-2">
@@ -997,9 +1034,10 @@ export default function Index() {
                 onPress={() => (loading ? stopGeneration() : void generateImage())}
                 disabled={!loading && !canGenerate}
                 activeOpacity={0.7}
-                className={`w-10 h-10 rounded-full bg-[#b2ff59] items-center justify-center shadow-[0_0_24px_rgba(178,255,89,0.6)] border border-white/40 ${
+                className={`w-10 h-10 rounded-full bg-[#b2ff59] items-center justify-center border border-white/40 ${
                   !loading && !canGenerate ? 'opacity-45' : 'opacity-100'
                 }`}
+                style={GLASS_SHADOWS.limeGlowSm}
               >
                 {loading ? (
                   <View className="w-3.5 h-3.5 bg-[#0b1405] rounded-[3px]" />
@@ -1008,6 +1046,7 @@ export default function Index() {
                 )}
               </TouchableOpacity>
             </View>
+          </View>
           </View>
         </View>
       </Animated.View>

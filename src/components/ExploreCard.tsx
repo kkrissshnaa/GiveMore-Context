@@ -13,6 +13,7 @@ import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
+import { GlassCard } from './GlassCard';
 import { ExploreItem } from '../data/exploreData';
 import {
   triggerLightHaptic,
@@ -210,7 +211,7 @@ export function ExploreCard({
   const imageAspectRatio = isLandscape ? 16 / 9 : 1;
 
   return (
-    <View style={styles.cardContainer}>
+    <GlassCard clipContent>
       {/* 3D Flip Image Area */}
       <View style={[styles.mediaStage, { aspectRatio: imageAspectRatio }]}>
         {/* FRONT FACE (IMAGE) */}
@@ -388,20 +389,11 @@ export function ExploreCard({
           </Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </GlassCard>
   );
 }
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    borderRadius: 22,
-    backgroundColor: 'rgba(8, 15, 9, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    overflow: 'hidden',
-    boxShadow: '0px 8px 20px rgba(0, 0, 0, 0.38)',
-    elevation: 6,
-  },
   mediaStage: {
     position: 'relative',
     width: '100%',
