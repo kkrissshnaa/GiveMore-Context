@@ -14,7 +14,7 @@
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | <img src="assets/screenshots/studio-home.jpg" width="180" alt="Studio Home" /> | <img src="assets/screenshots/studio-controls.jpg" width="180" alt="Model, Aspect Ratio, and Quality Controls" /> | <img src="assets/screenshots/reference-canvas.jpg" width="180" alt="Reference Canvas" /> | <img src="assets/screenshots/generation-active.jpg" width="180" alt="Active Generation with Reference Canvas" /> | <img src="assets/screenshots/explore-feed.jpg" width="180" alt="Explore Community Feed" /> | <img src="assets/screenshots/drawer-navigation.jpg" width="180" alt="Side Navigation Drawer" /> | <img src="assets/screenshots/settings-backend.jpg" width="180" alt="Settings and ComfyUI Backend Status" /> |
 
-**Try the Android App:** [Download & Install Preview APK on Expo EAS](https://expo.dev/accounts/kkrissshnaa/projects/GiveMore-Context/builds/790554c8-05c2-459f-a795-2c286efb0712)
+**Try the Android App:** [Download & Install Preview APK on Expo EAS](https://expo.dev/accounts/kkrissshnaa/projects/GiveMore-Context/builds/697ca18d-fe60-4adb-a51f-d05a1b2f333d)
 
 ---
 
@@ -106,7 +106,7 @@ python main.py --listen 0.0.0.0 --port 8188
 
 ### Option A: Install Android Preview APK
 Install the prebuilt Android APK directly on a device to test the app:
-- [Download APK (Expo EAS Build)](https://expo.dev/accounts/kkrissshnaa/projects/GiveMore-Context/builds/790554c8-05c2-459f-a795-2c286efb0712)
+- [Download APK (Expo EAS Build)](https://expo.dev/accounts/kkrissshnaa/projects/GiveMore-Context/builds/697ca18d-fe60-4adb-a51f-d05a1b2f333d)
 
 > Note: To generate images on a physical device, start ComfyUI with `--listen 0.0.0.0 --port 8188` on the same Wi-Fi network.
 
