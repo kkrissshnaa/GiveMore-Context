@@ -18,6 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import type { Session } from '@supabase/supabase-js';
 import { AestheticBackdrop } from './AestheticBackdrop';
+import { GlassCard } from './GlassCard';
+import { GLASS_LAYOUT } from '../lib/glassStyles';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import {
   triggerLightHaptic,
@@ -359,7 +361,9 @@ export function AuthFormView({
             {
               paddingTop: insets.top + (denseLayout ? 8 : 16),
               paddingBottom: isKeyboardVisible ? 16 : Math.max(insets.bottom, 16) + 16,
-              paddingHorizontal: isCompactWidth ? 14 : 20,
+              paddingHorizontal: isCompactWidth
+                ? GLASS_LAYOUT.authPaddingHorizontalCompact
+                : GLASS_LAYOUT.authPaddingHorizontalRegular,
             },
           ]}
         >
@@ -382,14 +386,12 @@ export function AuthFormView({
                 <Text style={styles.backButtonText}>Back to Studio</Text>
               </TouchableOpacity>
 
-              <View
+              <GlassCard
+                variant="auth"
                 onLayout={(e) => {
                   fieldOffsetsRef.current.cardY = e.nativeEvent.layout.y;
                 }}
-                style={[
-                  styles.glassCard,
-                  (isCompactWidth || denseLayout) && styles.glassCardCompact,
-                ]}
+                style={(isCompactWidth || denseLayout) && styles.glassCardCompact}
               >
                 <Text style={styles.brandTag}>GIVEMORE-CONTEXT</Text>
 
@@ -561,7 +563,7 @@ export function AuthFormView({
                     </TouchableOpacity>
                   </View>
                 )}
-              </View>
+              </GlassCard>
             </View>
           </Pressable>
         </ScrollView>
@@ -609,15 +611,6 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 12,
     fontWeight: '600',
-  },
-  glassCard: {
-    padding: 24,
-    borderRadius: 28,
-    backgroundColor: 'rgba(8, 15, 9, 0.86)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    boxShadow: '0px 16px 40px rgba(0, 0, 0, 0.6)',
-    elevation: 10,
   },
   glassCardCompact: {
     padding: 18,

@@ -2,6 +2,7 @@ import { Tabs, router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GLASS_LAYOUT, GLASS_SHADOWS, GLASS_SURFACES } from '../../lib/glassStyles';
 import { triggerMediumHaptic, triggerSelectionHaptic } from '../../lib/haptics';
 
 interface FloatingTabBarProps {
@@ -29,7 +30,7 @@ function FloatingTabBar({ state, navigation }: FloatingTabBarProps) {
         styles.wrapper,
         {
           pointerEvents: 'box-none',
-          bottom: Math.max(insets.bottom, 14),
+          bottom: Math.max(insets.bottom, GLASS_LAYOUT.tabBarBottomMin),
         },
       ]}
     >
@@ -143,29 +144,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 50,
-    paddingHorizontal: 20,
+    paddingHorizontal: GLASS_LAYOUT.tabBarHorizontalPadding,
   },
   pillContainer: {
+    ...GLASS_SURFACES.tabPill,
     width: '100%',
     maxWidth: 320,
     height: 64,
-    borderRadius: 999,
-    backgroundColor: 'rgba(9, 18, 9, 0.90)',
-    borderWidth: 1,
-    borderColor: 'rgba(178, 255, 89, 0.35)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
-    boxShadow: '0px 16px 40px rgba(0, 0, 0, 0.75), 0px 0px 20px rgba(178, 255, 89, 0.16)',
-    elevation: 12,
     ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(24px)' } as any) : null),
   },
   sideButton: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -173,7 +168,7 @@ const styles = StyleSheet.create({
   sideButtonActive: {
     backgroundColor: 'rgba(178, 255, 89, 0.22)',
     borderColor: '#b2ff59',
-    boxShadow: '0px 0px 14px rgba(178, 255, 89, 0.35)',
+    ...GLASS_SHADOWS.limeGlowSm,
   },
   sideButtonInactive: {
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
@@ -194,13 +189,11 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    overflow: 'hidden',
     backgroundColor: '#b2ff59',
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.40)',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0px 0px 24px rgba(178, 255, 89, 0.60)',
-    elevation: 14,
+    ...GLASS_SHADOWS.limeGlowMd,
   },
 });

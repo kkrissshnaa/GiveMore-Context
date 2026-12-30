@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigation } from 'expo-router';
 import { AestheticBackdrop } from '../../components/AestheticBackdrop';
+import { GlassCard } from '../../components/GlassCard';
+import { GLASS_LAYOUT } from '../../lib/glassStyles';
 import { AppSettings, DEFAULT_SETTINGS, getSettings, saveSettings } from '../../lib/settingsService';
 import { clearChats } from '../../lib/chatService';
 import { chatEvents } from '../../lib/chatEvents';
@@ -122,7 +124,7 @@ export default function Settings() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingTop: insets.top + 10,
-          paddingHorizontal: 14,
+          paddingHorizontal: GLASS_LAYOUT.screenPaddingHorizontal,
           paddingBottom: insets.bottom + 108,
         }}
       >
@@ -150,7 +152,7 @@ export default function Settings() {
 
           <View style={styles.panelsStack}>
             {/* Preferences Glass Panel */}
-            <View style={styles.glassCard}>
+            <GlassCard style={styles.cardBody}>
               <Text style={styles.sectionTag}>STUDIO PREFERENCES</Text>
 
               <View style={[styles.rowItem, styles.rowBorder]}>
@@ -182,10 +184,10 @@ export default function Settings() {
                   thumbColor="white"
                 />
               </View>
-            </View>
+            </GlassCard>
 
             {/* ComfyUI Backend Status Panel */}
-            <View style={styles.glassCard}>
+            <GlassCard style={styles.cardBody}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.sectionTag}>COMFYUI INFERENCE BACKEND</Text>
                 <TouchableOpacity
@@ -233,10 +235,10 @@ export default function Settings() {
               <Text style={styles.helperText}>
                 Supports Krea 2, Flux 2 Klein Edit (dual-reference), and Ideogram 4 spatial prompt workflows.
               </Text>
-            </View>
+            </GlassCard>
 
             {/* Storage & History Panel */}
-            <View style={styles.glassCard}>
+            <GlassCard style={styles.cardBody}>
               <Text style={styles.sectionTag}>DATA &amp; HISTORY</Text>
 
               <View style={styles.rowItem}>
@@ -256,7 +258,7 @@ export default function Settings() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </GlassCard>
           </View>
         </View>
       </ScrollView>
@@ -316,17 +318,11 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   panelsStack: {
-    gap: 14,
+    gap: GLASS_LAYOUT.cardGap,
   },
-  glassCard: {
+  cardBody: {
     padding: 18,
-    borderRadius: 22,
-    backgroundColor: 'rgba(8, 15, 9, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
     gap: 12,
-    boxShadow: '0px 8px 20px rgba(0, 0, 0, 0.38)',
-    elevation: 6,
   },
   cardHeaderRow: {
     flexDirection: 'row',

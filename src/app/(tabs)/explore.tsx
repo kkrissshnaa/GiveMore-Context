@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from 'expo-router';
 import { AestheticBackdrop } from '../../components/AestheticBackdrop';
 import { ExploreCard } from '../../components/ExploreCard';
+import { GLASS_LAYOUT } from '../../lib/glassStyles';
 import { EXPLORE_ITEMS, ExploreItem } from '../../data/exploreData';
 import { triggerLightHaptic } from '../../lib/haptics';
 
@@ -81,7 +82,7 @@ export default function Explore() {
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingTop: insets.top + 10,
-          paddingHorizontal: 14,
+          paddingHorizontal: GLASS_LAYOUT.screenPaddingHorizontal,
           paddingBottom: insets.bottom + 108,
         }}
         showsVerticalScrollIndicator={false}
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   feedGrid: {
-    gap: 12,
+    gap: GLASS_LAYOUT.exploreRowGap,
   },
   wideRow: {
     width: '100%',
@@ -216,7 +217,7 @@ const styles = StyleSheet.create({
   pairRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 12,
+    gap: GLASS_LAYOUT.exploreColGap,
   },
   pairColLeft: {
     flex: 1,
